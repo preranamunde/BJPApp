@@ -14,7 +14,6 @@ import {
   TextInput,
 } from 'react-native';
 import Video from 'react-native-video';
-import WebView from 'react-native-webview';
 import EncryptedStorage from 'react-native-encrypted-storage';
 import ConfigService from '../services/ConfigService';
 import ApiService from '../services/ApiService';
@@ -26,11 +25,24 @@ const { width } = Dimensions.get('window');
 
 const tabs = ['Press Meets', 'Past Events', 'Facebook', 'X', 'Instagram', 'Video'];
 
+// ✅ media_type "request type" sent to /api/mediacorner for each tab
 const MEDIA_TYPE_MAP = {
   'Press Meets': 'PM',
   'Past Events': 'PE',
- 'Video': 'VE', 
+  'Video': 'VE',
+  'Facebook': 'FACEBOOK',
+  'X': 'TWITTER',
+  'Instagram': 'INSTA',
   'Latest News': 'latestnews'
+};
+
+// ✅ Social tabs that use the "add/redirect profile url" flow instead of a WebView
+const SOCIAL_TABS = ['Facebook', 'X', 'Instagram'];
+
+const SOCIAL_META = {
+  Facebook: { icon: '📘', label: 'Facebook' },
+  X: { icon: '🐦', label: 'X (Twitter)' },
+  Instagram: { icon: '📷', label: 'Instagram' },
 };
 
 // ✅ Improved Three Dot Menu Component (matching AboutConstituency style)
@@ -76,6 +88,173 @@ const ThreeDotMenu = ({ visible, position, onEdit, onDelete, onDismiss }) => {
         </View>
       </TouchableOpacity>
     </Modal>
+  );
+};
+
+// ✅ NEW: Simple modal used to add / edit a social profile URL (Facebook / X / Instagram)
+// Sends media_header & media_narration as null, and media_type as the platform's request type
+const SocialUrlModal = ({ visible, mode, platformLabel, initialUrl, onClose, onSave }) => {
+  const [url, setUrl] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (visible) {
+      setUrl(initialUrl || '');
+    }
+  }, [visible, initialUrl]);
+
+  const handleSubmit = async () => {
+    if (!url.trim()) {
+      Alert.alert('Validation Error', `Please enter the ${platformLabel} profile URL`);
+      return;
+    }
+    if (!/^https?:\/\//i.test(url.trim())) {
+      Alert.alert('Validation Error', 'Please enter a valid URL starting with http:// or https://');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await onSave(url.trim());
+      onClose();
+    } catch (error) {
+      Alert.alert('Error', error.message || `Failed to save ${platformLabel} URL`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={styles.modalOverlay}>
+        <View style={styles.modalContainer}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>
+              {mode === 'edit' ? `Edit ${platformLabel} URL` : `Add ${platformLabel} URL`}
+            </Text>
+            <TouchableOpacity onPress={onClose}>
+              <Text style={styles.closeButton}>✕</Text>
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView style={styles.modalContent} showsVerticalScrollIndicator={false}>
+            <Text style={styles.label}>{platformLabel} Profile URL *</Text>
+            <TextInput
+              style={styles.input}
+              value={url}
+              onChangeText={setUrl}
+              placeholder={`e.g. https://${platformLabel.toLowerCase()}.com/yourprofile`}
+              placeholderTextColor="#999"
+              autoCapitalize="none"
+              keyboardType="url"
+            />
+          </ScrollView>
+
+          <View style={styles.modalFooter}>
+            <TouchableOpacity 
+              style={[styles.modalButton, styles.cancelButton]}
+              onPress={onClose}
+            >
+              <Text style={styles.cancelButtonText}>Cancel</Text>
+            </TouchableOpacity>
+            
+            <TouchableOpacity 
+              style={[styles.modalButton, styles.saveButton]}
+              onPress={handleSubmit}
+              disabled={saving}
+            >
+              {saving ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.saveButtonText}>{mode === 'edit' ? 'Update' : 'Save'}</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+// ✅ NEW: Renders a social tab (Facebook / X / Instagram) driven by the media corner API
+// instead of a hardcoded WebView URL.
+const SocialProfileTab = ({
+  tabKey,
+  loading,
+  error,
+  profileItem,
+  isAdmin,
+  onRetry,
+  onAddPress,
+  onEditPress,
+}) => {
+  const meta = SOCIAL_META[tabKey];
+
+  const handleOpenProfile = () => {
+    if (!profileItem?.media_url) return;
+    Linking.openURL(profileItem.media_url).catch(() =>
+      Alert.alert('Error', 'Could not open the link')
+    );
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#f56c3aff" />
+        <Text style={styles.loadingText}>Loading...</Text>
+      </View>
+    );
+  }
+
+  if (error) {
+    return (
+      <View style={styles.errorContainer}>
+        <Text style={styles.errorText}>{error}</Text>
+        <TouchableOpacity style={styles.retryButton} onPress={onRetry}>
+          <Text style={styles.retryText}>Retry</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  // ✅ No profile URL saved yet
+  if (!profileItem || !profileItem.media_url) {
+    return (
+      <View style={styles.socialEmptyContainer}>
+        <Text style={styles.socialIcon}>{meta.icon}</Text>
+        <Text style={styles.socialEmptyText}>
+          No {meta.label} profile linked yet
+        </Text>
+        {isAdmin ? (
+          <TouchableOpacity style={styles.socialAddButton} onPress={onAddPress}>
+            <Text style={styles.socialAddButtonText}>+ Add {meta.label} URL</Text>
+          </TouchableOpacity>
+        ) : (
+          <Text style={styles.socialEmptySubText}>Check back later</Text>
+        )}
+      </View>
+    );
+  }
+
+  // ✅ Profile URL exists — show card to open it, with edit option for admins
+  return (
+    <View style={styles.socialEmptyContainer}>
+      <Text style={styles.socialIcon}>{meta.icon}</Text>
+      <Text style={styles.socialEmptyText}>{meta.label}</Text>
+      <Text style={styles.socialUrlText} numberOfLines={1}>
+        {profileItem.media_url}
+      </Text>
+
+      <TouchableOpacity style={styles.socialAddButton} onPress={handleOpenProfile}>
+        <Text style={styles.socialAddButtonText}>Open {meta.label} Profile</Text>
+      </TouchableOpacity>
+
+      {isAdmin && (
+        <TouchableOpacity style={styles.socialEditButton} onPress={onEditPress}>
+          <Text style={styles.socialEditButtonText}>✏️ Edit URL</Text>
+        </TouchableOpacity>
+      )}
+    </View>
   );
 };
 
@@ -361,8 +540,6 @@ const AddMediaFAB = ({ onPress, visible }) => {
     </TouchableOpacity>
   );
 };
-// Edit Modal Component
-// Edit Modal Component with Image Upload
 // Edit Modal Component with Image Upload
 const EditMediaModal = ({ visible, item, onClose, onSave, mediaType }) => {
   const [header, setHeader] = useState('');
@@ -543,11 +720,6 @@ const EditMediaModal = ({ visible, item, onClose, onSave, mediaType }) => {
   );
 };
 
-
-
-// ✅ Improved Media Item with better menu positioning
-// ✅ PROPER MediaItem Component with Native Video Player (Like Development Landscape)
-// Replace your MediaItem component with this
 
 const MediaItem = React.memo(({ 
   item, 
@@ -847,10 +1019,6 @@ const MediaItem = React.memo(({
 });
 
 
-// ✅ Improved Video Item with better menu positioning
-// ✅ Video Item Component with View More button
-// ✅ REPLACE YOUR VideoItem COMPONENT with Native Video Player
-
 const VideoItem = React.memo(({ 
   video, 
   regdMobileNo, 
@@ -1090,67 +1258,72 @@ const MediaCornerScreen = () => {
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
   const [userRole, setUserRole] = useState('user');
-const [isAdmin, setIsAdmin] = useState(false);
-const [isLoggedIn, setIsLoggedIn] = useState(false);
-const [loggedInEmail, setLoggedInEmail] = useState('');
-const [ownerEmail, setOwnerEmail] = useState('');
-const [addModalVisible, setAddModalVisible] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [loggedInEmail, setLoggedInEmail] = useState('');
+  const [ownerEmail, setOwnerEmail] = useState('');
+  const [addModalVisible, setAddModalVisible] = useState(false);
 
-const checkUserRoleAndPermissions = async () => {
-  try {
-    console.log('🔍 === CHECKING USER ROLE AND PERMISSIONS ===');
+  // ✅ NEW: state for the Facebook/X/Instagram "profile url" modal
+  const [socialModalVisible, setSocialModalVisible] = useState(false);
+  const [socialModalMode, setSocialModalMode] = useState('add'); // 'add' | 'edit'
+  const [socialModalItemId, setSocialModalItemId] = useState(null);
 
-    // Use getCurrentUserRole from App.js
-    const currentUserInfo = await getCurrentUserRole();
+  const checkUserRoleAndPermissions = async () => {
+    try {
+      console.log('🔍 === CHECKING USER ROLE AND PERMISSIONS ===');
 
-    console.log('User role information:', {
-      userRole: currentUserInfo.userRole,
-      isAdmin: currentUserInfo.isAdmin,
-      isLoggedIn: currentUserInfo.isLoggedIn,
-    });
+      // Use getCurrentUserRole from App.js
+      const currentUserInfo = await getCurrentUserRole();
 
-    // Update state with user information
-    setUserRole(currentUserInfo.userRole);
-    setIsAdmin(currentUserInfo.isAdmin);
-    setIsLoggedIn(currentUserInfo.isLoggedIn);
-    setLoggedInEmail(currentUserInfo.loggedin_email);
-    setOwnerEmail(currentUserInfo.owner_emailid);
+      console.log('User role information:', {
+        userRole: currentUserInfo.userRole,
+        isAdmin: currentUserInfo.isAdmin,
+        isLoggedIn: currentUserInfo.isLoggedIn,
+      });
 
-    // Additional check using checkIfCurrentUserIsAdmin
-    const adminCheck = await checkIfCurrentUserIsAdmin();
+      // Update state with user information
+      setUserRole(currentUserInfo.userRole);
+      setIsAdmin(currentUserInfo.isAdmin);
+      setIsLoggedIn(currentUserInfo.isLoggedIn);
+      setLoggedInEmail(currentUserInfo.loggedin_email);
+      setOwnerEmail(currentUserInfo.owner_emailid);
 
-    console.log('Admin status verification:', {
-      isAdminFromRole: currentUserInfo.isAdmin,
-      isAdminFromCheck: adminCheck.isAdmin,
-      reason: adminCheck.reason
-    });
+      // Additional check using checkIfCurrentUserIsAdmin
+      const adminCheck = await checkIfCurrentUserIsAdmin();
 
-    // Use the most restrictive check
-    const finalAdminStatus = currentUserInfo.isAdmin && adminCheck.isAdmin;
-    setIsAdmin(finalAdminStatus);
+      console.log('Admin status verification:', {
+        isAdminFromRole: currentUserInfo.isAdmin,
+        isAdminFromCheck: adminCheck.isAdmin,
+        reason: adminCheck.reason
+      });
 
-    if (finalAdminStatus) {
-      console.log('👑 ADMIN ACCESS GRANTED - Edit features enabled');
-    } else {
-      console.log('👤 USER ACCESS - Read-only mode');
+      // Use the most restrictive check
+      const finalAdminStatus = currentUserInfo.isAdmin && adminCheck.isAdmin;
+      setIsAdmin(finalAdminStatus);
+
+      if (finalAdminStatus) {
+        console.log('👑 ADMIN ACCESS GRANTED - Edit features enabled');
+      } else {
+        console.log('👤 USER ACCESS - Read-only mode');
+      }
+
+    } catch (error) {
+      console.error('❌ Error checking user permissions', error);
+      // Default to user role on error
+      setUserRole('user');
+      setIsAdmin(false);
+      setIsLoggedIn(false);
     }
-
-  } catch (error) {
-    console.error('❌ Error checking user permissions', error);
-    // Default to user role on error
-    setUserRole('user');
-    setIsAdmin(false);
-    setIsLoggedIn(false);
-  }
-};
-
- useEffect(() => {
-  const initialize = async () => {
-    await checkUserRoleAndPermissions(); // Check role first
-    await initializeUserData();
   };
-  initialize();
-}, []);
+
+  useEffect(() => {
+    const initialize = async () => {
+      await checkUserRoleAndPermissions(); // Check role first
+      await initializeUserData();
+    };
+    initialize();
+  }, []);
 
   useEffect(() => {
     if (regdMobileNo && userEmail) {
@@ -1162,438 +1335,478 @@ const checkUserRoleAndPermissions = async () => {
   }, [activeTab, regdMobileNo, userEmail]);
 
   const initializeUserData = async () => {
-  try {
-    console.log('🔍 === INITIALIZING USER DATA FOR MEDIA CORNER ===');
-    
-    // ✅ Force clear any cached data
-    setRegdMobileNo(null);
-    setUserEmail(null);
-    
-    // ✅ Get fresh AppOwnerInfo (which was updated during login)
-    const appOwnerInfoStr = await EncryptedStorage.getItem('AppOwnerInfo');
-    console.log('📦 AppOwnerInfo found:', appOwnerInfoStr ? 'Yes' : 'No');
-    
-    if (appOwnerInfoStr) {
-      const appOwnerInfo = JSON.parse(appOwnerInfoStr);
-      console.log('👤 AppOwnerInfo keys:', Object.keys(appOwnerInfo));
-      console.log('📋 Full AppOwnerInfo:', appOwnerInfo);
-      
-      // ✅ Extract mobile with expanded field search
-      const possibleMobileFields = [
-        'mobile_no', 'mobile', 'phone', 'mobileNo', 'regdMobileNo',
-        'client_mobile', 'contact_number', 'phoneNumber'
-      ];
-      
-      let mobile = '';
-      for (const field of possibleMobileFields) {
-        if (appOwnerInfo[field]) {
-          mobile = String(appOwnerInfo[field]).trim();
-          console.log(`✅ Found mobile in field '${field}': ${mobile}`);
-          break;
+    try {
+      console.log('🔍 === INITIALIZING USER DATA FOR MEDIA CORNER ===');
+
+      // ✅ Force clear any cached data
+      setRegdMobileNo(null);
+      setUserEmail(null);
+
+      // ✅ Get fresh AppOwnerInfo (which was updated during login)
+      const appOwnerInfoStr = await EncryptedStorage.getItem('AppOwnerInfo');
+      console.log('📦 AppOwnerInfo found:', appOwnerInfoStr ? 'Yes' : 'No');
+
+      if (appOwnerInfoStr) {
+        const appOwnerInfo = JSON.parse(appOwnerInfoStr);
+        console.log('👤 AppOwnerInfo keys:', Object.keys(appOwnerInfo));
+        console.log('📋 Full AppOwnerInfo:', appOwnerInfo);
+
+        // ✅ Extract mobile with expanded field search
+        const possibleMobileFields = [
+          'mobile_no', 'mobile', 'phone', 'mobileNo', 'regdMobileNo',
+          'client_mobile', 'contact_number', 'phoneNumber'
+        ];
+
+        let mobile = '';
+        for (const field of possibleMobileFields) {
+          if (appOwnerInfo[field]) {
+            mobile = String(appOwnerInfo[field]).trim();
+            console.log(`✅ Found mobile in field '${field}': ${mobile}`);
+            break;
+          }
         }
-      }
-      
-      // ✅ Extract email with expanded field search
-      const possibleEmailFields = [
-        'email', 'emailid', 'email_id', 'user_email', 'user_email_id',
-        'owner_email', 'emailAddress'
-      ];
-      
-      let email = '';
-      for (const field of possibleEmailFields) {
-        if (appOwnerInfo[field] && String(appOwnerInfo[field]).includes('@')) {
-          email = String(appOwnerInfo[field]).trim().toLowerCase();
-          console.log(`✅ Found email in field '${field}': ${email}`);
-          break;
+
+        // ✅ Extract email with expanded field search
+        const possibleEmailFields = [
+          'email', 'emailid', 'email_id', 'user_email', 'user_email_id',
+          'owner_email', 'emailAddress'
+        ];
+
+        let email = '';
+        for (const field of possibleEmailFields) {
+          if (appOwnerInfo[field] && String(appOwnerInfo[field]).includes('@')) {
+            email = String(appOwnerInfo[field]).trim().toLowerCase();
+            console.log(`✅ Found email in field '${field}': ${email}`);
+            break;
+          }
         }
+
+        // ✅ Fallback to AsyncStorage if not found
+        if (!email) {
+          email = await AsyncStorage.getItem('userEmail') ||
+                  await AsyncStorage.getItem('user_email_id') ||
+                  'sanjay.jaiswal@gmail.com';
+          console.log('⚠️ Using email from AsyncStorage fallback:', email);
+        }
+
+        if (!mobile) {
+          mobile = '7702000725';
+          console.log('⚠️ Using default mobile fallback:', mobile);
+        }
+
+        console.log('✅ Final extracted values:');
+        console.log('   📱 Mobile:', mobile);
+        console.log('   📧 Email:', email);
+
+        setRegdMobileNo(mobile);
+        setUserEmail(email);
+      } else {
+        console.warn('⚠️ No AppOwnerInfo found');
+
+        // ✅ Fallback to AsyncStorage
+        const fallbackEmail = await AsyncStorage.getItem('userEmail') ||
+                             await AsyncStorage.getItem('user_email_id') ||
+                             'sanjay.jaiswal@gmail.com';
+        const fallbackMobile = '7702000725';
+
+        console.log('Using fallback values:', { fallbackEmail, fallbackMobile });
+        setRegdMobileNo(fallbackMobile);
+        setUserEmail(fallbackEmail);
       }
-      
-      // ✅ Fallback to AsyncStorage if not found
-      if (!email) {
-        email = await AsyncStorage.getItem('userEmail') || 
-                await AsyncStorage.getItem('user_email_id') ||
-                'sanjay.jaiswal@gmail.com';
-        console.log('⚠️ Using email from AsyncStorage fallback:', email);
-      }
-      
-      if (!mobile) {
-        mobile = '7702000725';
-        console.log('⚠️ Using default mobile fallback:', mobile);
-      }
-      
-      console.log('✅ Final extracted values:');
-      console.log('   📱 Mobile:', mobile);
-      console.log('   📧 Email:', email);
-      
-      setRegdMobileNo(mobile);
-      setUserEmail(email);
-    } else {
-      console.warn('⚠️ No AppOwnerInfo found');
-      
-      // ✅ Fallback to AsyncStorage
-      const fallbackEmail = await AsyncStorage.getItem('userEmail') || 
-                           await AsyncStorage.getItem('user_email_id') ||
-                           'sanjay.jaiswal@gmail.com';
-      const fallbackMobile = '7702000725';
-      
-      console.log('Using fallback values:', { fallbackEmail, fallbackMobile });
-      setRegdMobileNo(fallbackMobile);
-      setUserEmail(fallbackEmail);
+    } catch (error) {
+      console.error('❌ Error initializing user data:', error);
+      setRegdMobileNo('7702000725');
+      setUserEmail('sanjay.jaiswal@gmail.com');
     }
-  } catch (error) {
-    console.error('❌ Error initializing user data:', error);
-    setRegdMobileNo('7702000725');
-    setUserEmail('sanjay.jaiswal@gmail.com');
-  }
-};
+  };
 
+  const fetchMediaData = async (mediaType) => {
+    console.log('🎬 === FETCHING MEDIA DATA ===');
+    console.log('📋 Media Type:', mediaType);
 
+    setLoading(true);
+    setError(null);
 
-const fetchMediaData = async (mediaType) => {
-  console.log('🎬 === FETCHING MEDIA DATA ===');
-  console.log('📋 Media Type:', mediaType);
-  
-  setLoading(true);
-  setError(null);
-  
-  try {
-    // ✅ GET FRESH EMAIL
-    const currentUserInfo = await getCurrentUserRole();
-    const freshEmail = currentUserInfo.loggedin_email || '';
-    
-    console.log('✅ Fetching with fresh email:', freshEmail);
-    console.log('📱 Using mobile:', regdMobileNo);
-    
-    const baseUrl = await ConfigService.getBaseUrl();
-    const apiUrl = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodeURIComponent(freshEmail)}&media_type=${mediaType}`;
-    
-    console.log('🔗 API URL:', apiUrl);
-    
-    const result = await ApiService.authGet(apiUrl);
+    try {
+      // ✅ GET FRESH EMAIL
+      const currentUserInfo = await getCurrentUserRole();
+      const freshEmail = currentUserInfo.loggedin_email || '';
 
-    console.log('📦 FULL API RESPONSE:', JSON.stringify(result, null, 2));
+      console.log('✅ Fetching with fresh email:', freshEmail);
+      console.log('📱 Using mobile:', regdMobileNo);
 
-    if (result.success && result.data) {
-      let items = [];
-      
-      if (Array.isArray(result.data)) {
-        items = result.data;
-      } else if (result.data.media_items) {
-        items = result.data.media_items;
-      } else if (result.data.items) {
-        items = result.data.items;
+      const baseUrl = await ConfigService.getBaseUrl();
+      const apiUrl = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodeURIComponent(freshEmail)}&media_type=${mediaType}`;
+
+      console.log('🔗 API URL:', apiUrl);
+
+      const result = await ApiService.authGet(apiUrl);
+
+      console.log('📦 FULL API RESPONSE:', JSON.stringify(result, null, 2));
+
+      if (result.success && result.data) {
+        let items = [];
+
+        if (Array.isArray(result.data)) {
+          items = result.data;
+        } else if (result.data.media_items) {
+          items = result.data.media_items;
+        } else if (result.data.items) {
+          items = result.data.items;
+        }
+
+        console.log('📊 Items count:', items.length);
+        setMediaData(items);
+      } else {
+        console.log('⚠️ No data in response');
+        setMediaData([]);
       }
 
-      console.log('📊 Items count:', items.length);
-      setMediaData(items);
-    } else {
-      console.log('⚠️ No data in response');
-      setMediaData([]);
+    } catch (err) {
+      console.error('❌ Error fetching media data:', err);
+      setError(err.message || 'Failed to load media content');
+      Alert.alert('Error', 'Failed to load media content. Please try again.');
+    } finally {
+      setLoading(false);
     }
-
-  } catch (err) {
-    console.error('❌ Error fetching media data:', err);
-    setError(err.message || 'Failed to load media content');
-    Alert.alert('Error', 'Failed to load media content. Please try again.');
-  } finally {
-    setLoading(false);
-  }
-};
+  };
 
   const handleEdit = (item) => {
     setSelectedItem(item);
     setEditModalVisible(true);
   };
 
- const handleSave = async (updatedData) => {
-  try {
+  const handleSave = async (updatedData) => {
+    try {
+      const baseUrl = await ConfigService.getBaseUrl();
+      const apiUrl = `${baseUrl}/api/mediacorner`;
+
+      // ✅ GET FRESH EMAIL FROM AppOwnerInfo (NOT from state)
+      const currentUserInfo = await getCurrentUserRole();
+      const freshEmail = currentUserInfo.loggedin_email || '';
+
+      console.log('✅ Using fresh email for save:', freshEmail);
+      console.log('📱 Using mobile:', regdMobileNo);
+
+      const formData = new FormData();
+      formData.append('leader_regd_mobile_no', regdMobileNo);
+      formData.append('user_email_id', freshEmail);  // ✅ USE FRESH EMAIL
+      formData.append('media_header', updatedData.media_header);
+      formData.append('media_narration', updatedData.media_narration);
+      formData.append('media_url', updatedData.media_url);
+      formData.append('media_type', updatedData.media_type);
+      formData.append('id', updatedData.id);
+
+      if (updatedData.media_file && updatedData.media_file.uri) {
+        const fileUri = updatedData.media_file.uri;
+        const fileName = fileUri.split('/').pop();
+        const fileType = fileName.endsWith('.jpg') || fileName.endsWith('.jpeg')
+          ? 'image/jpeg'
+          : 'image/png';
+
+        formData.append('media_file', {
+          uri: fileUri,
+          name: fileName,
+          type: fileType,
+        });
+      } else {
+        formData.append('media_file', null);
+      }
+
+      console.log('📤 Sending PUT request to:', apiUrl);
+
+      const result = await ApiService.authPut(apiUrl, formData, {}, true);
+
+      console.log('📥 PUT Response:', result);
+
+      if (result.success) {
+        Alert.alert('✅ Success', 'Media updated successfully');
+        setEditModalVisible(false);
+        setSelectedItem(null);
+        const mediaType = MEDIA_TYPE_MAP[activeTab];
+        fetchMediaData(mediaType);
+      } else {
+        throw new Error(result.message || 'Update failed');
+      }
+    } catch (error) {
+      console.error('❌ Error updating media:', error);
+      Alert.alert('Error', error.message || 'Failed to update media');
+    }
+  };
+
+  const handleDelete = async (item) => {
+    try {
+      const baseUrl = await ConfigService.getBaseUrl();
+
+      // ✅ GET FRESH EMAIL FROM getCurrentUserRole
+      const currentUserInfo = await getCurrentUserRole();
+      const freshEmail = currentUserInfo.loggedin_email || '';
+
+      console.log('🗑️ === DELETING MEDIA ITEM ===');
+      console.log('📧 Using fresh email:', freshEmail);
+      console.log('📱 Using mobile:', regdMobileNo);
+      console.log('🆔 Item ID:', item._id || item.id);
+
+      const apiUrl = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodeURIComponent(freshEmail)}&id=${item._id || item.id}`;
+
+      console.log('🔗 DELETE URL:', apiUrl);
+
+      const result = await ApiService.authDelete(apiUrl);
+
+      console.log('📥 DELETE Response:', result);
+
+      if (result.success) {
+        Alert.alert('✅ Success', 'Media deleted successfully');
+        const mediaType = MEDIA_TYPE_MAP[activeTab];
+
+        // ✅ Refresh the list after deletion
+        if (mediaType) {
+          await fetchMediaData(mediaType);
+        }
+      } else {
+        throw new Error(result.message || 'Delete failed');
+      }
+    } catch (error) {
+      console.error('❌ Error deleting media:', error);
+      Alert.alert('Error', error.message || 'Failed to delete media item');
+    }
+  };
+
+  const handleAddNew = () => {
+    setAddModalVisible(true);
+  };
+
+  const handleAddSuccess = () => {
+    setAddModalVisible(false);
+    const mediaType = MEDIA_TYPE_MAP[activeTab];
+    if (mediaType) {
+      fetchMediaData(mediaType);
+    }
+  };
+
+  // ✅ NEW: open the "add profile url" modal for Facebook/X/Instagram
+  const openAddSocialModal = () => {
+    setSocialModalMode('add');
+    setSocialModalItemId(null);
+    setSocialModalVisible(true);
+  };
+
+  // ✅ NEW: open the "edit profile url" modal, prefilled with the existing item
+  const openEditSocialModal = (item) => {
+    setSocialModalMode('edit');
+    setSocialModalItemId(item._id || item.id || null);
+    setSocialModalVisible(true);
+  };
+
+  // ✅ NEW: create or update the Facebook/X/Instagram profile URL via the
+  // mediacorner API. media_header & media_narration are always sent as null,
+  // media_type is the platform's request type (FACEBOOK / TWITTER / INSTA).
+  const handleSaveSocialUrl = async (url) => {
+    const mediaType = MEDIA_TYPE_MAP[activeTab]; // FACEBOOK | TWITTER | INSTA
     const baseUrl = await ConfigService.getBaseUrl();
     const apiUrl = `${baseUrl}/api/mediacorner`;
 
-    // ✅ GET FRESH EMAIL FROM AppOwnerInfo (NOT from state)
     const currentUserInfo = await getCurrentUserRole();
     const freshEmail = currentUserInfo.loggedin_email || '';
-    
-    console.log('✅ Using fresh email for save:', freshEmail);
-    console.log('📱 Using mobile:', regdMobileNo);
 
     const formData = new FormData();
     formData.append('leader_regd_mobile_no', regdMobileNo);
-    formData.append('user_email_id', freshEmail);  // ✅ USE FRESH EMAIL
-    formData.append('media_header', updatedData.media_header);
-    formData.append('media_narration', updatedData.media_narration);
-    formData.append('media_url', updatedData.media_url);
-    formData.append('media_type', updatedData.media_type);
-    formData.append('id', updatedData.id);
+    formData.append('user_email_id', freshEmail);
+    formData.append('media_header', null);
+    formData.append('media_narration', null);
+    formData.append('media_url', url);
+    formData.append('media_type', mediaType);
 
-    if (updatedData.media_file && updatedData.media_file.uri) {
-      const fileUri = updatedData.media_file.uri;
-      const fileName = fileUri.split('/').pop();
-      const fileType = fileName.endsWith('.jpg') || fileName.endsWith('.jpeg')
-        ? 'image/jpeg'
-        : 'image/png';
-
-      formData.append('media_file', {
-        uri: fileUri,
-        name: fileName,
-        type: fileType,
-      });
+    let result;
+    if (socialModalMode === 'edit' && socialModalItemId) {
+      formData.append('id', socialModalItemId);
+      result = await ApiService.authPut(apiUrl, formData, {}, true);
     } else {
-      formData.append('media_file', null);
+      result = await ApiService.authPost(apiUrl, formData, {}, true);
     }
 
-    console.log('📤 Sending PUT request to:', apiUrl);
-
-    const result = await ApiService.authPut(apiUrl, formData, {}, true);
-
-    console.log('📥 PUT Response:', result);
-
-    if (result.success) {
-      Alert.alert('✅ Success', 'Media updated successfully');
-      setEditModalVisible(false);
-      setSelectedItem(null);
-      const mediaType = MEDIA_TYPE_MAP[activeTab];
-      fetchMediaData(mediaType);
-    } else {
-      throw new Error(result.message || 'Update failed');
+    if (!result.success) {
+      throw new Error(result.message || `Failed to save ${activeTab} URL`);
     }
-  } catch (error) {
-    console.error('❌ Error updating media:', error);
-    Alert.alert('Error', error.message || 'Failed to update media');
-  }
-};
 
- const handleDelete = async (item) => {
-  try {
-    const baseUrl = await ConfigService.getBaseUrl();
-    
-    // ✅ GET FRESH EMAIL FROM getCurrentUserRole
-    const currentUserInfo = await getCurrentUserRole();
-    const freshEmail = currentUserInfo.loggedin_email || '';
-    
-    console.log('🗑️ === DELETING MEDIA ITEM ===');
-    console.log('📧 Using fresh email:', freshEmail);
-    console.log('📱 Using mobile:', regdMobileNo);
-    console.log('🆔 Item ID:', item._id || item.id);
-    
-    const apiUrl = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodeURIComponent(freshEmail)}&id=${item._id || item.id}`;
-    
-    console.log('🔗 DELETE URL:', apiUrl);
-    
-    const result = await ApiService.authDelete(apiUrl);
-
-    console.log('📥 DELETE Response:', result);
-
-    if (result.success) {
-      Alert.alert('✅ Success', 'Media deleted successfully');
-      const mediaType = MEDIA_TYPE_MAP[activeTab];
-      
-      // ✅ Refresh the list after deletion
-      if (mediaType) {
-        await fetchMediaData(mediaType);
-      }
-    } else {
-      throw new Error(result.message || 'Delete failed');
-    }
-  } catch (error) {
-    console.error('❌ Error deleting media:', error);
-    Alert.alert('Error', error.message || 'Failed to delete media item');
-  }
-};
-
-  const handleAddNew = () => {
-  setAddModalVisible(true);
-};
-
-const handleAddSuccess = () => {
-  setAddModalVisible(false);
-  const mediaType = MEDIA_TYPE_MAP[activeTab];
-  if (mediaType) {
+    Alert.alert('✅ Success', `${activeTab} URL saved successfully`);
     fetchMediaData(mediaType);
-  }
-};
-
+  };
 
   const renderTabContent = () => {
-    if (activeTab === 'Facebook') {
+    // ✅ NEW: Facebook / X / Instagram now come from the mediacorner API
+    // (media_type FACEBOOK / TWITTER / INSTA) instead of a hardcoded WebView URL.
+    if (SOCIAL_TABS.includes(activeTab)) {
+      const profileItem = mediaData && mediaData.length > 0 ? mediaData[0] : null;
+
       return (
-        <WebView
-          source={{ uri: 'http://www.facebook.com/Jaiswalsanjaybjp/' }}
-          style={{ flex: 1 }}
-          startInLoadingState
-          javaScriptEnabled
-          domStorageEnabled
-        />
+        <>
+          <SocialProfileTab
+            tabKey={activeTab}
+            loading={loading}
+            error={error}
+            profileItem={profileItem}
+            isAdmin={isAdmin}
+            onRetry={() => fetchMediaData(MEDIA_TYPE_MAP[activeTab])}
+            onAddPress={openAddSocialModal}
+            onEditPress={() => openEditSocialModal(profileItem)}
+          />
+
+          <SocialUrlModal
+            visible={socialModalVisible}
+            mode={socialModalMode}
+            platformLabel={SOCIAL_META[activeTab].label}
+            initialUrl={socialModalMode === 'edit' ? profileItem?.media_url : ''}
+            onClose={() => setSocialModalVisible(false)}
+            onSave={handleSaveSocialUrl}
+          />
+        </>
       );
     }
 
-    if (activeTab === 'X') {
+    if (activeTab === 'Video') {
       return (
-        <WebView
-          source={{ uri: 'https://twitter.com/Sanjayjaiswalmp' }}
-          style={{ flex: 1 }}
-          startInLoadingState
-          javaScriptEnabled
-          domStorageEnabled
-        />
-      );
-    }
-
-    if (activeTab === 'Instagram') {
-      return (
-        <WebView
-          source={{ uri: 'https://www.instagram.com/drsanjayjaiswalbjp/' }}
-          style={{ flex: 1 }}
-          startInLoadingState
-          javaScriptEnabled
-          domStorageEnabled
-        />
-      );
-    }
-
-   if (activeTab === 'Video') {
-  return (
-    <>
-      {loading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#f56c3aff" />
-          <Text style={styles.loadingText}>Loading...</Text>
-        </View>
-      ) : error ? (
-        <View style={styles.errorContainer}>
-          <Text style={styles.errorText}>{error}</Text>
-          <TouchableOpacity 
-            style={styles.retryButton}
-            onPress={() => fetchMediaData('VE')}
-          >
-            <Text style={styles.retryText}>Retry</Text>
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <ScrollView contentContainerStyle={styles.videoListContainer}>
-          {mediaData.length === 0 ? (
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>No videos available</Text>
+        <>
+          {loading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color="#f56c3aff" />
+              <Text style={styles.loadingText}>Loading...</Text>
+            </View>
+          ) : error ? (
+            <View style={styles.errorContainer}>
+              <Text style={styles.errorText}>{error}</Text>
+              <TouchableOpacity 
+                style={styles.retryButton}
+                onPress={() => fetchMediaData('VE')}
+              >
+                <Text style={styles.retryText}>Retry</Text>
+              </TouchableOpacity>
             </View>
           ) : (
-            mediaData.map((video, index) => (
-              <VideoItem
-                key={video._id || index}
-                video={video}
-                regdMobileNo={regdMobileNo}
-                userEmail={userEmail}
-                isAdmin={isAdmin}  
-                onEdit={handleEdit}
-                onDelete={handleDelete}
-              />
-            ))
+            <ScrollView contentContainerStyle={styles.videoListContainer}>
+              {mediaData.length === 0 ? (
+                <View style={styles.emptyContainer}>
+                  <Text style={styles.emptyText}>No videos available</Text>
+                </View>
+              ) : (
+                mediaData.map((video, index) => (
+                  <VideoItem
+                    key={video._id || index}
+                    video={video}
+                    regdMobileNo={regdMobileNo}
+                    userEmail={userEmail}
+                    isAdmin={isAdmin}  
+                    onEdit={handleEdit}
+                    onDelete={handleDelete}
+                  />
+                ))
+              )}
+            </ScrollView>
           )}
-        </ScrollView>
-      )}
 
-      {/* FAB - Always rendered for admin */}
-      <AddMediaFAB 
-        visible={isAdmin}
-        onPress={handleAddNew}
-      />
+          {/* FAB - Always rendered for admin */}
+          <AddMediaFAB 
+            visible={isAdmin}
+            onPress={handleAddNew}
+          />
 
-      {/* Edit Modal */}
-      <EditMediaModal
-        visible={editModalVisible}
-        item={selectedItem}
-        mediaType="VE"
-        onClose={() => {
-          setEditModalVisible(false);
-          setSelectedItem(null);
-        }}
-        onSave={handleSave}
-      />
+          {/* Edit Modal */}
+          <EditMediaModal
+            visible={editModalVisible}
+            item={selectedItem}
+            mediaType="VE"
+            onClose={() => {
+              setEditModalVisible(false);
+              setSelectedItem(null);
+            }}
+            onSave={handleSave}
+          />
 
-      {/* Add Modal for Video */}
-      <AddMediaModal
-        visible={addModalVisible}
-        mediaType="VE"
-        regdMobileNo={regdMobileNo}
-        userEmail={userEmail}
-        onClose={() => setAddModalVisible(false)}
-        onSave={handleAddSuccess}
-      />
-    </>
-  );
-}
+          {/* Add Modal for Video */}
+          <AddMediaModal
+            visible={addModalVisible}
+            mediaType="VE"
+            regdMobileNo={regdMobileNo}
+            userEmail={userEmail}
+            onClose={() => setAddModalVisible(false)}
+            onSave={handleAddSuccess}
+          />
+        </>
+      );
+    }
 
-   if (activeTab === 'Press Meets' || activeTab === 'Past Events') {
-  return (
-    <>
-      {loading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#f56c3aff" />
-          <Text style={styles.loadingText}>Loading...</Text>
-        </View>
-      ) : error ? (
-        <View style={styles.errorContainer}>
-          <Text style={styles.errorText}>{error}</Text>
-          <TouchableOpacity 
-            style={styles.retryButton}
-            onPress={() => fetchMediaData(MEDIA_TYPE_MAP[activeTab])}
-          >
-            <Text style={styles.retryText}>Retry</Text>
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <ScrollView contentContainerStyle={styles.postsContainer}>
-          {mediaData.length === 0 ? (
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>
-                No {activeTab.toLowerCase()} available
-              </Text>
+    if (activeTab === 'Press Meets' || activeTab === 'Past Events') {
+      return (
+        <>
+          {loading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color="#f56c3aff" />
+              <Text style={styles.loadingText}>Loading...</Text>
+            </View>
+          ) : error ? (
+            <View style={styles.errorContainer}>
+              <Text style={styles.errorText}>{error}</Text>
+              <TouchableOpacity 
+                style={styles.retryButton}
+                onPress={() => fetchMediaData(MEDIA_TYPE_MAP[activeTab])}
+              >
+                <Text style={styles.retryText}>Retry</Text>
+              </TouchableOpacity>
             </View>
           ) : (
-            mediaData.map((item, index) => (
-              <MediaItem 
-                key={item._id || item.id || index}
-                item={item}
-                index={index}
-                regdMobileNo={regdMobileNo}
-                userEmail={userEmail}
-                isAdmin={isAdmin}  
-                onEdit={handleEdit}
-                onDelete={handleDelete}
-              />
-            ))
+            <ScrollView contentContainerStyle={styles.postsContainer}>
+              {mediaData.length === 0 ? (
+                <View style={styles.emptyContainer}>
+                  <Text style={styles.emptyText}>
+                    No {activeTab.toLowerCase()} available
+                  </Text>
+                </View>
+              ) : (
+                mediaData.map((item, index) => (
+                  <MediaItem 
+                    key={item._id || item.id || index}
+                    item={item}
+                    index={index}
+                    regdMobileNo={regdMobileNo}
+                    userEmail={userEmail}
+                    isAdmin={isAdmin}  
+                    onEdit={handleEdit}
+                    onDelete={handleDelete}
+                  />
+                ))
+              )}
+            </ScrollView>
           )}
-        </ScrollView>
-      )}
 
-      {/* FAB - Always rendered regardless of loading/error/success state */}
-      <AddMediaFAB 
-        visible={isAdmin}
-        onPress={handleAddNew}
-      />
+          {/* FAB - Always rendered regardless of loading/error/success state */}
+          <AddMediaFAB 
+            visible={isAdmin}
+            onPress={handleAddNew}
+          />
 
-      {/* Modals - Always rendered */}
-      <EditMediaModal
-        visible={editModalVisible}
-        item={selectedItem}
-        mediaType={MEDIA_TYPE_MAP[activeTab]}
-        onClose={() => {
-          setEditModalVisible(false);
-          setSelectedItem(null);
-        }}
-        onSave={handleSave}
-      />
+          {/* Modals - Always rendered */}
+          <EditMediaModal
+            visible={editModalVisible}
+            item={selectedItem}
+            mediaType={MEDIA_TYPE_MAP[activeTab]}
+            onClose={() => {
+              setEditModalVisible(false);
+              setSelectedItem(null);
+            }}
+            onSave={handleSave}
+          />
 
-      <AddMediaModal
-        visible={addModalVisible}
-        mediaType={MEDIA_TYPE_MAP[activeTab]}
-        regdMobileNo={regdMobileNo}
-        userEmail={userEmail}
-        onClose={() => setAddModalVisible(false)}
-        onSave={handleAddSuccess}
-      />
-    </>
-  );
-}
+          <AddMediaModal
+            visible={addModalVisible}
+            mediaType={MEDIA_TYPE_MAP[activeTab]}
+            regdMobileNo={regdMobileNo}
+            userEmail={userEmail}
+            onClose={() => setAddModalVisible(false)}
+            onSave={handleAddSuccess}
+          />
+        </>
+      );
+    }
 
     return (
       <View style={styles.emptyContainer}>
@@ -1827,19 +2040,6 @@ const styles = StyleSheet.create({
     fontSize: 16, 
     fontWeight: '600' 
   },
-
-  imageErrorIcon: { 
-  fontSize: 48, 
-  marginBottom: 10,
-  opacity: 0.5,
-},
-imageErrorDetail: {
-  fontSize: 10,
-  color: '#999',
-  marginTop: 5,
-  textAlign: 'center',
-  paddingHorizontal: 10,
-},
   saveButton: { 
     backgroundColor: '#f56c3aff',
     elevation: 2,
@@ -1848,31 +2048,15 @@ imageErrorDetail: {
     shadowOpacity: 0.3,
     shadowRadius: 4,
   },
-
-    imageLoadingContainer: { 
-    justifyContent: 'center', 
-    alignItems: 'center', 
-    backgroundColor: '#f0f0f0' 
-  },
-  loadingText: {
-    marginTop: 10,
-    fontSize: 14,
-    color: '#666',
-  },
-  imageErrorContainer: { 
-    justifyContent: 'center', 
-    alignItems: 'center', 
-    backgroundColor: '#ffebee' 
+  saveButtonText: { 
+    color: '#fff', 
+    fontSize: 16, 
+    fontWeight: 'bold' 
   },
   imageErrorIcon: { 
     fontSize: 48, 
     marginBottom: 10,
     opacity: 0.5,
-  },
-  imageErrorText: { 
-    color: '#c62828', 
-    fontSize: 14,
-    fontWeight: '600',
   },
   imageErrorDetail: {
     fontSize: 10,
@@ -1881,104 +2065,99 @@ imageErrorDetail: {
     textAlign: 'center',
     paddingHorizontal: 10,
   },
-  saveButtonText: { 
-    color: '#fff', 
-    fontSize: 16, 
-    fontWeight: 'bold' 
-  },
   // Add these to your existing styles
-imagePickerButton: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  justifyContent: 'center',
-  backgroundColor: '#f0f4f8',
-  padding: 15,
-  borderRadius: 8,
-  borderWidth: 2,
-  borderColor: '#f56c3aff',
-  borderStyle: 'dashed',
-  marginBottom: 15,
-},
-imagePickerIcon: {
-  fontSize: 24,
-  marginRight: 10,
-},
-imagePickerText: {
-  color: '#f56c3aff',
-  fontSize: 16,
-  fontWeight: '600',
-},
-selectedImagePreview: {
-  alignItems: 'center',
-  marginTop: 10,
-  marginBottom: 15,
-  backgroundColor: '#f8f9fa',
-  padding: 15,
-  borderRadius: 8,
-},
-previewImage: {
-  width: 150,
-  height: 150,
-  borderRadius: 8,
-  marginBottom: 10,
-  borderWidth: 2,
-  borderColor: '#f56c3aff',
-},
-imageInfoText: {
-  fontSize: 12,
-  color: '#7f8c8d',
-  marginBottom: 10,
-  textAlign: 'center',
-},
-removeImageButton: {
-  backgroundColor: '#e74c3c',
-  paddingHorizontal: 15,
-  paddingVertical: 8,
-  borderRadius: 6,
-  marginTop: 5,
-},
-removeImageText: {
-  color: '#fff',
-  fontSize: 14,
-  fontWeight: '600',
-},
-currentImageInfo: {
-  backgroundColor: '#e8f5e9',
-  padding: 12,
-  borderRadius: 8,
-  marginTop: 10,
-  borderLeftWidth: 3,
-  borderLeftColor: '#4caf50',
-},
-currentImageText: {
-  fontSize: 12,
-  color: '#2e7d32',
-  fontStyle: 'italic',
-},
-// Add to existing styles
-fab: {
-  position: 'absolute',
-  right: 20,
-  bottom: 20,
-  width: 60,
-  height: 60,
-  borderRadius: 30,
-  backgroundColor: '#f56c3aff',
-  justifyContent: 'center',
-  alignItems: 'center',
-  elevation: 8,
-  shadowColor: '#000',
-  shadowOffset: { width: 0, height: 4 },
-  shadowOpacity: 0.3,
-  shadowRadius: 8,
-},
-fabIcon: {
-  fontSize: 32,
-  color: '#fff',
-  fontWeight: 'bold',
-  lineHeight: 32,
-},
-videoContainer: {
+  imagePickerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f0f4f8',
+    padding: 15,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: '#f56c3aff',
+    borderStyle: 'dashed',
+    marginBottom: 15,
+  },
+  imagePickerIcon: {
+    fontSize: 24,
+    marginRight: 10,
+  },
+  imagePickerText: {
+    color: '#f56c3aff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  selectedImagePreview: {
+    alignItems: 'center',
+    marginTop: 10,
+    marginBottom: 15,
+    backgroundColor: '#f8f9fa',
+    padding: 15,
+    borderRadius: 8,
+  },
+  previewImage: {
+    width: 150,
+    height: 150,
+    borderRadius: 8,
+    marginBottom: 10,
+    borderWidth: 2,
+    borderColor: '#f56c3aff',
+  },
+  imageInfoText: {
+    fontSize: 12,
+    color: '#7f8c8d',
+    marginBottom: 10,
+    textAlign: 'center',
+  },
+  removeImageButton: {
+    backgroundColor: '#e74c3c',
+    paddingHorizontal: 15,
+    paddingVertical: 8,
+    borderRadius: 6,
+    marginTop: 5,
+  },
+  removeImageText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  currentImageInfo: {
+    backgroundColor: '#e8f5e9',
+    padding: 12,
+    borderRadius: 8,
+    marginTop: 10,
+    borderLeftWidth: 3,
+    borderLeftColor: '#4caf50',
+  },
+  currentImageText: {
+    fontSize: 12,
+    color: '#2e7d32',
+    fontStyle: 'italic',
+  },
+  // Add to existing styles
+  fab: {
+    position: 'absolute',
+    right: 20,
+    bottom: 20,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#f56c3aff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+  },
+  fabIcon: {
+    fontSize: 32,
+    color: '#fff',
+    fontWeight: 'bold',
+    lineHeight: 32,
+  },
+  videoContainer: {
     width: '100%',
     height: 250,
     backgroundColor: '#000',
@@ -1987,14 +2166,10 @@ videoContainer: {
     overflow: 'hidden',
     marginBottom: 10,
   },
-  
-  // ✅ Video Player
   postVideoPlayer: {
     width: '100%',
     height: '100%',
   },
-  
-  // ✅ Video Overlay (for play/pause)
   videoOverlay: {
     position: 'absolute',
     top: 0,
@@ -2005,8 +2180,6 @@ videoContainer: {
     alignItems: 'center',
     backgroundColor: 'rgba(0, 0, 0, 0.2)',
   },
-  
-  // ✅ Play Button
   playButton: {
     width: 70,
     height: 70,
@@ -2020,15 +2193,11 @@ videoContainer: {
     shadowOpacity: 0.3,
     shadowRadius: 4,
   },
-  
-  // ✅ Play Icon
   playIcon: {
     fontSize: 32,
     color: '#fff',
     marginLeft: 4, // Slight offset to center the triangle
   },
-  
-  // ✅ Video Indicator Badge
   videoIndicator: {
     position: 'absolute',
     top: 10,
@@ -2040,7 +2209,6 @@ videoContainer: {
     flexDirection: 'row',
     alignItems: 'center',
   },
-  
   videoIndicatorText: {
     color: '#fff',
     fontSize: 12,
@@ -2056,18 +2224,11 @@ videoContainer: {
     overflow: 'hidden',
     marginBottom: 15,
   },
-  
-  videoPlayer: {
-    width: '100%',
-    height: '100%',
-  },
-  
   videoLoadingContainer: {
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: '#000',
   },
-  
   videoTitle: {
     fontSize: 18,
     fontWeight: '600',
@@ -2075,14 +2236,12 @@ videoContainer: {
     color: '#333',
     textAlign: 'left',
   },
-  
   videoDate: {
     fontSize: 12,
     color: '#888',
     marginBottom: 10,
     textAlign: 'left',
   },
-  
   videoDescription: {
     fontSize: 14,
     color: '#666',
@@ -2090,6 +2249,63 @@ videoContainer: {
     textAlign: 'left',
     lineHeight: 20,
     paddingHorizontal: 5,
+  },
+
+  // ✅ NEW: Social profile tab (Facebook / X / Instagram) styles
+  socialEmptyContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 30,
+  },
+  socialIcon: {
+    fontSize: 56,
+    marginBottom: 12,
+  },
+  socialEmptyText: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 6,
+    textAlign: 'center',
+  },
+  socialEmptySubText: {
+    fontSize: 13,
+    color: '#999',
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  socialUrlText: {
+    fontSize: 13,
+    color: '#888',
+    marginBottom: 18,
+    maxWidth: '90%',
+    textAlign: 'center',
+  },
+  socialAddButton: {
+    backgroundColor: '#f56c3aff',
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 8,
+    elevation: 2,
+  },
+  socialAddButtonText: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: 'bold',
+  },
+  socialEditButton: {
+    marginTop: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#f56c3aff',
+  },
+  socialEditButtonText: {
+    color: '#f56c3aff',
+    fontSize: 14,
+    fontWeight: '600',
   },
 });
 

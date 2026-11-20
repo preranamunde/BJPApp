@@ -2,23 +2,34 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import EncryptedStorage from 'react-native-encrypted-storage';
 
 class ConfigService {
-  static BASE_URL_KEY = 'https://leader.nutanteksolutions.cloud';
-static DEFAULT_BASE_URL = 'https://leader.nutanteksolutions.cloud';
- // 👈 Update this when ngrok gives new URL
-// Initialize configuration with default values (always enforce DEFAULT_BASE_URL)
+  // ✅ FIX: this must be a STORAGE KEY NAME, not a URL
+  static BASE_URL_KEY = 'base_url';
+
+  // ✅ FIX: uncommented + set to the real default URL (was undefined before)
+  static DEFAULT_BASE_URL = 'https://leader.nutanteksolutions.cloud';
+  // 👈 Update this when ngrok gives new URL
+
+  // Initialize configuration with default values
+  // ✅ FIX: only sets DEFAULT_BASE_URL if nothing is stored yet.
+  // The old code force-overwrote storage on every launch, which would
+  // wipe out any custom server URL a user had configured via
+  // updateBaseUrl()/showServerConfigDialog().
   static async initializeConfig() {
     try {
-      await this.setBaseUrl(this.DEFAULT_BASE_URL); // Force new ngrok URL
-      console.log('✅ Configuration initialized with ngrok base URL:', this.DEFAULT_BASE_URL);
-
+      const existing = await AsyncStorage.getItem(this.BASE_URL_KEY);
+      if (!existing) {
+        await this.setBaseUrl(this.DEFAULT_BASE_URL);
+        console.log('✅ Configuration initialized with default base URL:', this.DEFAULT_BASE_URL);
+      } else {
+        console.log('✅ Configuration already set, using stored base URL:', existing);
+      }
     } catch (error) {
       console.error('❌ Error initializing configuration:', error);
-
     }
   }
+
   // Set base URL
   static async setBaseUrl(baseUrl) {
-    
     try {
       // Clean the URL (remove trailing slash)
       const cleanUrl = baseUrl.replace(/\/$/, '');
@@ -29,8 +40,8 @@ static DEFAULT_BASE_URL = 'https://leader.nutanteksolutions.cloud';
       console.error('❌ Error saving base URL:', error);
       return false;
     }
-    
   }
+
   // Get base URL
   static async getBaseUrl() {
     try {
@@ -56,7 +67,7 @@ static DEFAULT_BASE_URL = 'https://leader.nutanteksolutions.cloud';
       // Test the URL by making a simple request
       console.log('🔍 Testing connection to:', newBaseUrl);
       const isReachable = await this.testConnection(newBaseUrl);
-      
+
       if (!isReachable) {
         console.warn('⚠️ Server not reachable, but saving URL anyway...');
         // Still save the URL even if not reachable for offline scenarios
@@ -65,8 +76,8 @@ static DEFAULT_BASE_URL = 'https://leader.nutanteksolutions.cloud';
       await this.setBaseUrl(newBaseUrl);
       return {
         success: true,
-        message: isReachable 
-          ? 'Base URL updated and server is reachable' 
+        message: isReachable
+          ? 'Base URL updated and server is reachable'
           : 'Base URL updated (server may not be reachable)'
       };
     } catch (error) {
@@ -119,127 +130,138 @@ static DEFAULT_BASE_URL = 'https://leader.nutanteksolutions.cloud';
   }
 
   // Get all API endpoints
- // Get all API endpoints
-// Add these methods to your ConfigService.js getApiEndpoints() function
-
-static async getApiEndpoints() {
-  const baseUrl = await this.getBaseUrl();
-  return {
-    bootstrap: `${baseUrl}/api/bootstrap`,
-    auth: {
-      login: `${baseUrl}/api/auth/login`,
-      register: `${baseUrl}/api/auth/register`,
-      logout: `${baseUrl}/api/auth/logout`,
-      refreshToken: `${baseUrl}/api/auth/refreshtoken`,
-      verifyEmail: `${baseUrl}/api/auth/verifyemail`,
-      sendOTP: `${baseUrl}/api/auth/sendotp`,
-      verifyEmailOTP: `${baseUrl}/api/auth/verifyemailotp`,
-    },
-    user: {
-      profile: `${baseUrl}/api/profile`,
-      updateProfile: `${baseUrl}/api/profile/`,
-      updateProfileImage: `${baseUrl}/api/profile/image`,
-    },
-
-    profile: {
-      verifyEmail: `${baseUrl}/api/profile/verifyemail`,
-      sendOTP: `${baseUrl}/api/profile/sendotp`,
-      verifyEmailOTP: `${baseUrl}/api/profile/verifyemailotp`,
-      forgotPassword: `${baseUrl}/api/profile/fp`,
-    },
-    location: {
-      pincode: `${baseUrl}/api/pincodes`,
-    },
-    app: {
-      health: `${baseUrl}/api/health`,
+  static async getApiEndpoints() {
+    const baseUrl = await this.getBaseUrl();
+    return {
       bootstrap: `${baseUrl}/api/bootstrap`,
-    },
-    coordinates: `${baseUrl}/api/coordinates`,
-    
-    // ✅ ADD THIS SECTION - Education Endpoints
-    education: {
-      getAll: `${baseUrl}/api/edudata/`,           // GET - Fetch all education data
-      entry: `${baseUrl}/api/edudata/entry`,       // POST - Create new entry, PUT - Update existing entry
-      deleteEntry: `${baseUrl}/api/edudata/entry`, // DELETE - Delete entry (with query params)
-    },
-    
-    // ✅ ADD THIS SECTION - Personal Details Endpoints
-    personalDetails: {
-      get: `${baseUrl}/api/personaldetails/`,      // GET - Fetch personal details
-      create: `${baseUrl}/api/personaldetails/`,   // POST - Create personal details
-      update: `${baseUrl}/api/personaldetails/`,   // PUT - Update personal details
-      delete: `${baseUrl}/api/personaldetails/`,   // DELETE - Delete personal details
-    },
-    
-    // ✅ ADD THIS SECTION - Address Endpoints
-    addresses: {
-      permanent: {
-        get: `${baseUrl}/api/permaddress/`,        // GET - Fetch permanent address
-        create: `${baseUrl}/api/permaddress/`,     // POST - Create permanent address
-        update: `${baseUrl}/api/permaddress/`,     // PUT - Update permanent address
-        delete: `${baseUrl}/api/permaddress/`,     // DELETE - Delete permanent address
+      auth: {
+        login: `${baseUrl}/api/auth/login`,
+        register: `${baseUrl}/api/auth/register`,
+        logout: `${baseUrl}/api/auth/logout`,
+        refreshToken: `${baseUrl}/api/auth/refreshtoken`,
+        verifyEmail: `${baseUrl}/api/auth/verifyemail`,
+        sendOTP: `${baseUrl}/api/auth/sendotp`,
+        verifyEmailOTP: `${baseUrl}/api/auth/verifyemailotp`,
       },
-      present: {
-        get: `${baseUrl}/api/preaddress/`,         // GET - Fetch present address
-        create: `${baseUrl}/api/preaddress/`,      // POST - Create present address
-        update: `${baseUrl}/api/preaddress/`,      // PUT - Update present address
-        delete: `${baseUrl}/api/preaddress/`,      // DELETE - Delete present address
+      user: {
+        profile: `${baseUrl}/api/profile`,
+        updateProfile: `${baseUrl}/api/profile/`,
+        updateProfileImage: `${baseUrl}/api/profile/image`,
       },
-    },
-    
-    // ✅ ADD THIS SECTION - Timeline Endpoints
-    timeline: {
-      get: `${baseUrl}/api/leadertimeline/`,       // GET - Fetch timeline
-      create: `${baseUrl}/api/leadertimeline`,     // POST - Create timeline entry
-      update: `${baseUrl}/api/leadertimeline/`,    // PUT - Update timeline entry
-      deleteEntry: `${baseUrl}/api/leadertimeline/entry`, // DELETE - Delete timeline entry
-    },
-    
-    // ✅ ADD THIS SECTION - Social Media Endpoints
-    socialMedia: {
-      get: `${baseUrl}/api/socialmedia/`,          // GET - Fetch social media
-      create: `${baseUrl}/api/socialmedia/`,       // POST - Create social media
-      update: `${baseUrl}/api/socialmedia/`,       // PUT - Update social media
-      delete: `${baseUrl}/api/socialmedia/`,       // DELETE - Delete social media
-    },
-    
-    // ✅ ADD THIS SECTION - Media Corner (KYL) Endpoints
-    mediaCorner: {
-      get: `${baseUrl}/api/mediacorner/`,          // GET - Fetch media items
-      create: `${baseUrl}/api/mediacorner`,        // POST - Create media item
-      update: `${baseUrl}/api/mediacorner`,        // PUT - Update media item
-      delete: `${baseUrl}/api/mediacorner/`,       // DELETE - Delete media item
-      asset: `${baseUrl}/api/mediacorner/asset/`,  // GET - Fetch media asset file
-    },
-    
-    assemblyConstituencies: {
-      getAll: `${baseUrl}/api/assemblyconstituencies/`,
-      create: `${baseUrl}/api/assemblyconstituencies`,
-      update: `${baseUrl}/api/assemblyconstituencies/`,
-      delete: `${baseUrl}/api/assemblyconstituencies/`,
-    },
-    grievances: {
-      getAll: `${baseUrl}/api/grievances/search`,
-      getByStatus: `${baseUrl}/api/grievances/status`,
-      search: `${baseUrl}/api/grievances/search`,
-      create: `${baseUrl}/api/grievances`,
-      update: `${baseUrl}/api/grievances/`,
-      delete: `${baseUrl}/api/grievances/`,
-      count: `${baseUrl}/api/grievances/count`,
-      countByStatus: `${baseUrl}/api/grievances/countstatus`,
-    },
-    appointments: {
-      getAll: `${baseUrl}/api/appointments/`,
-      getByStatus: `${baseUrl}/api/appointments/status`,
-      search: `${baseUrl}/api/appointments/search`,
-      create: `${baseUrl}/api/appointments`,
-      update: `${baseUrl}/api/appointments/`,
-      delete: `${baseUrl}/api/appointments/`,
-      count: `${baseUrl}/api/appointments/count`,
-      countByStatus: `${baseUrl}/api/appointments/countstatus`,
-    },
-  };
-}
+
+      profile: {
+        verifyEmail: `${baseUrl}/api/profile/verifyemail`,
+        sendOTP: `${baseUrl}/api/profile/sendotp`,
+        verifyEmailOTP: `${baseUrl}/api/profile/verifyemailotp`,
+        forgotPassword: `${baseUrl}/api/profile/fp`,
+      },
+      location: {
+        pincode: `${baseUrl}/api/pincodes`,
+      },
+      app: {
+        health: `${baseUrl}/api/health`,
+        bootstrap: `${baseUrl}/api/bootstrap`,
+      },
+      coordinates: `${baseUrl}/api/coordinates`,
+
+      // Notification Endpoints
+      notification: {
+        saveToken: `${baseUrl}/api/notification/save-token`, // POST - Save/update FCM token
+        getAll: `${baseUrl}/api/notification`,               // GET - Fetch notifications list (NotificationScreen)
+      },
+
+      // Education Endpoints
+      education: {
+        getAll: `${baseUrl}/api/edudata/`,           // GET - Fetch all education data
+        entry: `${baseUrl}/api/edudata/entry`,       // POST - Create new entry, PUT - Update existing entry
+        deleteEntry: `${baseUrl}/api/edudata/entry`, // DELETE - Delete entry (with query params)
+      },
+
+      // Personal Details Endpoints
+      personalDetails: {
+        get: `${baseUrl}/api/personaldetails/`,      // GET - Fetch personal details
+        create: `${baseUrl}/api/personaldetails/`,   // POST - Create personal details
+        update: `${baseUrl}/api/personaldetails/`,   // PUT - Update personal details
+        delete: `${baseUrl}/api/personaldetails/`,   // DELETE - Delete personal details
+      },
+
+      // Address Endpoints
+      addresses: {
+        permanent: {
+          get: `${baseUrl}/api/permaddress/`,        // GET - Fetch permanent address
+          create: `${baseUrl}/api/permaddress/`,     // POST - Create permanent address
+          update: `${baseUrl}/api/permaddress/`,     // PUT - Update permanent address
+          delete: `${baseUrl}/api/permaddress/`,     // DELETE - Delete permanent address
+        },
+        present: {
+          get: `${baseUrl}/api/preaddress/`,         // GET - Fetch present address
+          create: `${baseUrl}/api/preaddress/`,      // POST - Create present address
+          update: `${baseUrl}/api/preaddress/`,      // PUT - Update present address
+          delete: `${baseUrl}/api/preaddress/`,      // DELETE - Delete present address
+        },
+      },
+
+      // Timeline Endpoints
+      timeline: {
+        get: `${baseUrl}/api/leadertimeline/`,       // GET - Fetch timeline
+        create: `${baseUrl}/api/leadertimeline`,     // POST - Create timeline entry
+        update: `${baseUrl}/api/leadertimeline/`,    // PUT - Update timeline entry
+        deleteEntry: `${baseUrl}/api/leadertimeline/entry`, // DELETE - Delete timeline entry
+      },
+
+      // Social Media Endpoints
+      socialMedia: {
+        get: `${baseUrl}/api/socialmedia/`,          // GET - Fetch social media
+        create: `${baseUrl}/api/socialmedia/`,       // POST - Create social media
+        update: `${baseUrl}/api/socialmedia/`,       // PUT - Update social media
+        delete: `${baseUrl}/api/socialmedia/`,       // DELETE - Delete social media
+      },
+
+      // Media Corner (KYL) Endpoints
+      mediaCorner: {
+        get: `${baseUrl}/api/mediacorner/`,          // GET - Fetch media items
+        create: `${baseUrl}/api/mediacorner`,        // POST - Create media item
+        update: `${baseUrl}/api/mediacorner`,        // PUT - Update media item
+        delete: `${baseUrl}/api/mediacorner/`,       // DELETE - Delete media item
+        asset: `${baseUrl}/api/mediacorner/asset/`,  // GET - Fetch media asset file
+      },
+
+      // Splash / Latest-News "respond" (Create Announcement) Endpoint
+      // Used when a Latest News (LN) item has user_input === 'Yes': the app shows a
+      // small button labelled with that item's custom_text, and tapping it posts the
+      // user's current lat/long here to record their response against that media_corner_id.
+      splash: {
+        respondAnnouncement: `${baseUrl}/api/splash/media-corner/respond`, // POST - Create announcement / respond to LN item
+      },
+
+      assemblyConstituencies: {
+        getAll: `${baseUrl}/api/assemblyconstituencies/`,
+        create: `${baseUrl}/api/assemblyconstituencies`,
+        update: `${baseUrl}/api/assemblyconstituencies/`,
+        delete: `${baseUrl}/api/assemblyconstituencies/`,
+      },
+      grievances: {
+        getAll: `${baseUrl}/api/grievances/search`,
+        getByStatus: `${baseUrl}/api/grievances/status`,
+        search: `${baseUrl}/api/grievances/search`,
+        create: `${baseUrl}/api/grievances`,
+        update: `${baseUrl}/api/grievances/`,
+        delete: `${baseUrl}/api/grievances/`,
+        count: `${baseUrl}/api/grievances/count`,
+        countByStatus: `${baseUrl}/api/grievances/countstatus`,
+      },
+      appointments: {
+        getAll: `${baseUrl}/api/appointments/`,
+        getByStatus: `${baseUrl}/api/appointments/status`,
+        search: `${baseUrl}/api/appointments/search`,
+        create: `${baseUrl}/api/appointments`,
+        update: `${baseUrl}/api/appointments/`,
+        delete: `${baseUrl}/api/appointments/`,
+        count: `${baseUrl}/api/appointments/count`,
+        countByStatus: `${baseUrl}/api/appointments/countstatus`,
+      },
+    };
+  }
 
   static async getBootstrapEndpoint() {
     const baseUrl = await this.getBaseUrl();
@@ -265,29 +287,23 @@ static async getApiEndpoints() {
     return `${baseUrl}/uploads${path}`;
   }
 
-  // Add this method to ConfigService class (after getProfileImageUrl method)
+  static async getMediaAssetUrl(mediaFile, regdMobileNo, userEmail) {
+    try {
+      const baseUrl = await this.getBaseUrl();
 
-// In ConfigService.js
-// In ConfigService.js
+      // If media_file is already a full URL, we need to use the asset endpoint
+      // because direct media URLs require authentication
+      const encodedMediaFile = encodeURIComponent(mediaFile);
+      const encodedEmail = encodeURIComponent(userEmail);
 
-static async getMediaAssetUrl(mediaFile, regdMobileNo, userEmail) {
-  try {
-    const baseUrl = await this.getBaseUrl();
-    
-    // If media_file is already a full URL, we need to use the asset endpoint
-    // because direct media URLs require authentication
-    const encodedMediaFile = encodeURIComponent(mediaFile);
-    const encodedEmail = encodeURIComponent(userEmail);
-    
-    // Construct URL using the asset endpoint which handles authentication on backend
-    return `${baseUrl}/api/mediacorner/asset/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodedEmail}&media_file=${encodedMediaFile}`;
-    
-  } catch (error) {
-    console.error('Error constructing media asset URL:', error);
-    throw error;
+      // Construct URL using the asset endpoint which handles authentication on backend
+      return `${baseUrl}/api/mediacorner/asset/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodedEmail}&media_file=${encodedMediaFile}`;
+
+    } catch (error) {
+      console.error('Error constructing media asset URL:', error);
+      throw error;
+    }
   }
-}
-
 
   static async getProfileImageUrl(filename) {
     if (!filename || filename === 'placeholder') {
@@ -297,53 +313,50 @@ static async getMediaAssetUrl(mediaFile, regdMobileNo, userEmail) {
     return `${baseUrl}/uploads/profile_images/${filename}`;
   }
 
-  // Add this method to ConfigService class (around line 150, after getProfileImageUrl)
+  static async getMediaFileUrl(mediaFile, regdMobileNo, userEmail) {
+    try {
+      const baseUrl = await this.getBaseUrl();
 
-// Add/Update this method in ConfigService class
-// Replace the existing getMediaFileUrl method in ConfigService.js
-static async getMediaFileUrl(mediaFile, regdMobileNo, userEmail) {
-  try {
-    const baseUrl = await this.getBaseUrl();
-    
-    // ✅ If it's already a full URL, normalize it
-    if (mediaFile.startsWith('http://') || mediaFile.startsWith('https://')) {
-      // Remove port from ngrok URLs (ngrok doesn't use ports in URLs)
-      let normalizedUrl = mediaFile;
-      
-      if (normalizedUrl.includes('ngrok-free.app:')) {
-        normalizedUrl = normalizedUrl.replace(/:(\d+)\//, '/');
-        console.log('🔧 Removed port from ngrok URL:', normalizedUrl);
+      // If it's already a full URL, normalize it
+      if (mediaFile.startsWith('http://') || mediaFile.startsWith('https://')) {
+        // Remove port from ngrok URLs (ngrok doesn't use ports in URLs)
+        let normalizedUrl = mediaFile;
+
+        if (normalizedUrl.includes('ngrok-free.app:')) {
+          normalizedUrl = normalizedUrl.replace(/:(\d+)\//, '/');
+          console.log('🔧 Removed port from ngrok URL:', normalizedUrl);
+        }
+
+        // Replace localhost with configured base URL
+        if (normalizedUrl.includes('localhost:5000') || normalizedUrl.includes('localhost:')) {
+          normalizedUrl = normalizedUrl.replace(/http:\/\/localhost:\d+/, baseUrl);
+          console.log('🔧 Replaced localhost with:', normalizedUrl);
+        }
+
+        return normalizedUrl;
       }
-      
-      // Replace localhost with ngrok
-      if (normalizedUrl.includes('localhost:5000') || normalizedUrl.includes('localhost:')) {
-        normalizedUrl = normalizedUrl.replace(/http:\/\/localhost:\d+/, baseUrl);
-        console.log('🔧 Replaced localhost with:', normalizedUrl);
-      }
-      
-      return normalizedUrl;
+
+      // For relative paths, construct full URL
+      const cleanMediaFile = mediaFile.replace(/^[\\\/]+/, '');
+      const encodedMediaFile = encodeURIComponent(cleanMediaFile);
+      const encodedEmail = encodeURIComponent(userEmail);
+
+      const apiUrl = `${baseUrl}/api/mediacorner/asset/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodedEmail}&media_file=${encodedMediaFile}`;
+
+      console.log('🔗 Constructed Media URL:', apiUrl);
+
+      return apiUrl;
+    } catch (error) {
+      console.error('❌ Error constructing media file URL:', error);
+      throw error;
     }
-    
-    // ✅ For relative paths, construct full URL
-    const cleanMediaFile = mediaFile.replace(/^[\\\/]+/, '');
-    const encodedMediaFile = encodeURIComponent(cleanMediaFile);
-    const encodedEmail = encodeURIComponent(userEmail);
-    
-    const apiUrl = `${baseUrl}/api/mediacorner/asset/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodedEmail}&media_file=${encodedMediaFile}`;
-    
-    console.log('🔗 Constructed Media URL:', apiUrl);
-    
-    return apiUrl;
-  } catch (error) {
-    console.error('❌ Error constructing media file URL:', error);
-    throw error;
   }
-}
+
   static async getConfigSummary() {
     try {
       const baseUrl = await this.getBaseUrl();
       const isReachable = await this.testConnection(baseUrl, 3000);
-      
+
       return {
         baseUrl,
         isDefault: baseUrl === this.DEFAULT_BASE_URL,
@@ -380,7 +393,7 @@ static async getMediaFileUrl(mediaFile, regdMobileNo, userEmail) {
   }
 }
 
-// 👇 Automatically initialize with current ngrok URL
+// 👇 Automatically initialize (only sets default if nothing stored yet)
 ConfigService.initializeConfig();
 
 export default ConfigService;

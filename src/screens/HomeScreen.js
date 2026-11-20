@@ -15,11 +15,14 @@ import {
   Dimensions,
   TextInput,
 Button,
+Platform,
+PermissionsAndroid,
 lang,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import EncryptedStorage from 'react-native-encrypted-storage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import Geolocation from '@react-native-community/geolocation';
 import ConfigService from '../services/ConfigService';
 import ApiService from '../services/ApiService';
 import NotificationIcon from '../components/NotificationIcon';
@@ -30,6 +33,7 @@ import messaging from '@react-native-firebase/messaging';
 import crashlytics from '@react-native-firebase/crashlytics';
 import { useTranslation } from '../context/TranslationContext';
 import TranslatableText from '../components/TranslatableText';
+import Clipboard from '@react-native-clipboard/clipboard';
 
 const { width } = Dimensions.get('window');
 
@@ -770,6 +774,17 @@ const [newsLoading, setNewsLoading] = useState(false);
 // Add with other useState declarations
 const [clientAppName, setClientAppName] = useState('Leader App');
 
+// ✅ NEW: track which "respond" (custom_text) button is currently submitting
+const [respondingNewsId, setRespondingNewsId] = useState(null);
+
+// ✅ NEW: track which LN items have already been successfully responded to,
+// so the "respond" button can be hidden for them without waiting on a refetch.
+const [respondedNewsIds, setRespondedNewsIds] = useState(new Set());
+
+// ✅ NEW: refs for auto-scrolling the main page down to the Latest News section on login
+const mainScrollViewRef = useRef(null);
+const newsSectionY = useRef(0);
+
 const { 
   currentLanguage, 
   changeLanguage, 
@@ -851,26 +866,27 @@ useEffect(() => {
   }
 }, []);
 
-  useEffect(() => {
+useEffect(() => {
   const showFCMToken = async () => {
     try {
       // Get FCM token
       const fcmToken = await messaging().getToken();
-      
+
       if (fcmToken) {
         console.log('🔑 FCM Token:', fcmToken);
-        
+
         // Show in Alert Dialog
         Alert.alert(
           '🔔 FCM Token Ready',
           `Your device token:\n\n${fcmToken}\n\nCopy this token to send notifications from Firebase Console.`,
           [
-            { 
-              text: 'Copy Token', 
+            {
+              text: 'Copy Token',
               onPress: () => {
-                // You can use Clipboard API here if needed
-                console.log('Token copied:', fcmToken);
-                Alert.alert('Copied!', 'Token logged in console');
+                // ✅ Actually copies the token to the device clipboard
+                Clipboard.setString(fcmToken);
+                console.log('✅ Token copied to clipboard:', fcmToken);
+                Alert.alert('Copied!', 'FCM token copied to clipboard. You can now paste it anywhere.');
               }
             },
             { text: 'OK' }
@@ -923,6 +939,23 @@ useEffect(() => {
     };
   }
 }, [isAdmin, homeMediaData, homeMediaLoading]);
+
+// ✅ NEW: Auto-scroll the main page down to the Latest News section once
+// the user is logged in and both home media + news data have finished loading.
+useEffect(() => {
+  if (isLoggedIn && !homeMediaLoading && !newsLoading) {
+    const scrollTimer = setTimeout(() => {
+      if (mainScrollViewRef.current && newsSectionY.current > 0) {
+        mainScrollViewRef.current.scrollTo({
+          y: newsSectionY.current,
+          animated: true,
+        });
+      }
+    }, 300); // small delay to ensure layout has been measured
+
+    return () => clearTimeout(scrollTimer);
+  }
+}, [isLoggedIn, homeMediaLoading, newsLoading]);
 
  const getMobileNumberFromStorage = async () => {
   try {
@@ -1006,14 +1039,16 @@ useEffect(() => {
     }
   };
 
+  // ✅ CHANGE: added status=latest so Home only shows currently-active news
+  // (history/past items are now fetched separately in NewsHistoryScreen with status=history)
   const fetchLatestNews = async (memberIdentifier) => {
   try {
     const baseUrl = await ConfigService.getBaseUrl();
     const currentUserInfo = await getCurrentUserRole();
     const userEmailId = currentUserInfo.loggedin_email || '';
     
-    // ✅ CHANGE: Use media_type=LN for Latest News
-    const endpoint = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${encodeURIComponent(memberIdentifier)}&user_email_id=${encodeURIComponent(userEmailId)}&media_type=LN`;
+    // ✅ CHANGE: Use media_type=LN + status=latest for Latest News
+    const endpoint = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${encodeURIComponent(memberIdentifier)}&user_email_id=${encodeURIComponent(userEmailId)}&media_type=LN&status=latest`;
     
     console.log('📰 Fetching Latest News from:', endpoint);
     
@@ -1054,12 +1089,41 @@ useEffect(() => {
   }
 };
 
+// ✅ NEW: Persist the set of responded LN item ids so the "respond" button
+// stays hidden even after the app is closed/reopened, without relying on the
+// backend to echo back a "already responded" flag.
+const RESPONDED_NEWS_STORAGE_KEY = 'RESPONDED_NEWS_IDS';
+
+const loadRespondedNewsIds = async () => {
+  try {
+    const stored = await AsyncStorage.getItem(RESPONDED_NEWS_STORAGE_KEY);
+    if (stored) {
+      const idsArray = JSON.parse(stored);
+      setRespondedNewsIds(new Set(idsArray));
+    }
+  } catch (error) {
+    console.error('❌ Error loading responded news ids:', error);
+  }
+};
+
+const persistRespondedNewsIds = async (idsSet) => {
+  try {
+    await AsyncStorage.setItem(
+      RESPONDED_NEWS_STORAGE_KEY,
+      JSON.stringify(Array.from(idsSet))
+    );
+  } catch (error) {
+    console.error('❌ Error persisting responded news ids:', error);
+  }
+};
+
 const initializeHomeMedia = async () => {
   try {
     setHomeMediaLoading(true);
     setNewsLoading(true); // ✅ ADD THIS
     
     await checkAdminRole();
+    await loadRespondedNewsIds(); // ✅ Restore previously-responded LN items
     const mobileNo = await getMobileNumberFromStorage();
     console.log('📱 === OWNER MOBILE BEING USED ===');
     console.log('   Mobile No:', mobileNo);
@@ -1322,7 +1386,179 @@ const handleAddLatestNews = async (newsData) => {
     Alert.alert('Error', error.message || 'Failed to add latest news');
   }
 };
-  
+
+// ✅ UPDATED: Ask for (and check) location permission before reading GPS coordinates.
+// On Android this shows the runtime permission dialog. On iOS, Geolocation itself
+// triggers the native prompt (NSLocationWhenInUseUsageDescription must be set in Info.plist).
+//
+// Return values:
+//   'granted'          -> permission is available, proceed
+//   'denied'           -> user denied this time, dialog can be shown again later
+//   'never_ask_again'  -> user permanently denied / blocked; must go to Settings
+const requestLocationPermission = async () => {
+  if (Platform.OS === 'android') {
+    try {
+      const granted = await PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+        {
+          title: 'Location Permission',
+          message: 'We need your location to record your response to this announcement.',
+          buttonNeutral: 'Ask Me Later',
+          buttonNegative: 'Cancel',
+          buttonPositive: 'OK',
+        }
+      );
+
+      if (granted === PermissionsAndroid.RESULTS.GRANTED) {
+        return 'granted';
+      }
+
+      if (granted === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) {
+        return 'never_ask_again';
+      }
+
+      return 'denied';
+    } catch (err) {
+      console.error('❌ Error requesting location permission:', err);
+      return 'denied';
+    }
+  }
+  // iOS: permission prompt is handled automatically by Geolocation.getCurrentPosition
+  return 'granted';
+};
+
+// ✅ UPDATED: Get the device's current lat/long as a Promise.
+// Tries a high-accuracy (GPS) fix first with a generous timeout. If that
+// times out or fails (common indoors / on emulators where GPS can't get a
+// lock), it automatically falls back to a low-accuracy (network/WiFi based)
+// fix, which is faster and works indoors. Only rejects if both attempts fail.
+const getCurrentLocation = () => {
+  const getPosition = (options) =>
+    new Promise((resolve, reject) => {
+      Geolocation.getCurrentPosition(
+        (position) => {
+          resolve({
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+          });
+        },
+        (error) => reject(error),
+        options
+      );
+    });
+
+  return getPosition({
+    enableHighAccuracy: true,
+    timeout: 20000,
+    maximumAge: 10000,
+  }).catch((highAccuracyError) => {
+    console.log(
+      '⚠️ High-accuracy location failed, retrying with low accuracy:',
+      highAccuracyError?.message || highAccuracyError
+    );
+    return getPosition({
+      enableHighAccuracy: false,
+      timeout: 20000,
+      maximumAge: 60000,
+    });
+  });
+};
+
+// ✅ UPDATED: Handle tap on the custom_text button shown on a Latest News item
+// (only shown when that item's user_input === 'Yes').
+// Calls POST {{base_url}}/api/splash/media-corner/respond with the item's id
+// and the user's current lat/long, along with the logged-in user's identifiers.
+const handleNewsRespond = async (item) => {
+  const itemId = item._id || item.id;
+  try {
+    setRespondingNewsId(itemId);
+
+    const permissionStatus = await requestLocationPermission();
+
+    if (permissionStatus === 'never_ask_again') {
+      // The system dialog won't show again — user must enable it from Settings.
+      Alert.alert(
+        'Location Permission Required',
+        'Location access is blocked for this app. Please enable it in Settings to submit your response.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Open Settings',
+            onPress: () => {
+              if (Platform.OS === 'ios') {
+                Linking.openURL('app-settings:');
+              } else {
+                Linking.openSettings();
+              }
+            },
+          },
+        ]
+      );
+      return;
+    }
+
+    if (permissionStatus !== 'granted') {
+      Alert.alert(
+        'Location Permission Required',
+        'Please allow location access to submit your response.'
+      );
+      return;
+    }
+
+    let location;
+    try {
+      location = await getCurrentLocation();
+    } catch (locError) {
+      console.error('❌ Error getting current location:', locError);
+
+      // PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3
+      let message = 'Could not fetch your current location. Please ensure location/GPS is enabled and try again.';
+      if (locError?.code === 1) {
+        message = 'Location permission was denied. Please enable location access for this app and try again.';
+      } else if (locError?.code === 2) {
+        message = 'Your device could not determine its location. Please ensure GPS/location is turned on and you have a clear view of the sky, then try again.';
+      } else if (locError?.code === 3) {
+        message = 'Getting your location took too long. Please make sure GPS/location is turned on (and WiFi if indoors), then try again.';
+      }
+
+      Alert.alert('Location Unavailable', message);
+      return;
+    }
+
+    const baseUrl = await ConfigService.getBaseUrl();
+    const apiUrl = `${baseUrl}/api/splash/media-corner/respond`;
+
+    const payload = {
+      leader_regd_mobile_no: regdMobileNo,
+      user_email_id: userEmail,
+      media_corner_id: itemId,
+      lat: location.latitude,
+      long: location.longitude,
+    };
+
+    console.log('📤 Sending Create Announcement (respond) request:', payload);
+
+    const result = await ApiService.authPost(apiUrl, payload, {}, false);
+
+    if (result.success) {
+      // ✅ Hide the button for this item going forward (in-memory + persisted)
+      setRespondedNewsIds((prev) => {
+        const updated = new Set(prev);
+        updated.add(itemId);
+        persistRespondedNewsIds(updated);
+        return updated;
+      });
+      Alert.alert('✅ Success', 'Your response has been recorded');
+    } else {
+      throw new Error(result.message || 'Failed to submit response');
+    }
+  } catch (error) {
+    console.error('❌ Error responding to announcement:', error);
+    Alert.alert('Error', error.message || 'Failed to submit your response. Please try again.');
+  } finally {
+    setRespondingNewsId(null);
+  }
+};
 
  const languages = Object.entries(availableLanguages).map(([code, data]) => ({
   code,
@@ -1428,6 +1664,27 @@ const handleLanguageSelect = async (languageCode) => {
       item.action();
     }
   };
+
+// ✅ NEW: Notification icon tap -> open the Notifications screen for a logged-in user.
+// Not logged in -> ask the user to login first.
+const handleNotificationPress = async () => {
+  try {
+    const info = await getCurrentUserRole();
+
+    if (!info.isLoggedIn) {
+      Alert.alert('Login Required', 'Please login to view your notifications.');
+      return;
+    }
+
+    navigation.navigate('Notifications', {
+      regdMobileNo,
+      userEmail: info.loggedin_email,
+    });
+  } catch (error) {
+    console.error('❌ Error opening notifications:', error);
+    Alert.alert('Error', 'Could not open notifications. Please try again.');
+  }
+};
 
 const renderLanguageItem = ({ item }) => (
   <TouchableOpacity
@@ -1565,6 +1822,31 @@ const renderHomeMediaGallery = () => {
     </>
   );
 };
+
+// ✅ NEW: Shared header row for "Latest News" title + History icon button.
+// Tapping History navigates to NewsHistoryScreen ('NewsHistory' route),
+// passing the current regdMobileNo/userEmail so it doesn't have to re-resolve them.
+const renderNewsSectionHeader = () => (
+  <View style={styles.newsSectionHeaderRow}>
+    <TranslatableText style={[styles.sectionTitle, { fontSize: fontSize + 2, marginBottom: 0 }]}>
+      Latest News
+    </TranslatableText>
+    <TouchableOpacity
+      style={styles.historyIconButton}
+      onPress={() =>
+        navigation.navigate('NewsHistory', {
+          regdMobileNo,
+          userEmail,
+        })
+      }
+      activeOpacity={0.7}
+    >
+      <Icon name="history" size={20} color="#e16e2b" />
+      <Text style={styles.historyIconText}>History</Text>
+    </TouchableOpacity>
+  </View>
+);
+
 const renderNewsSection = () => {
   // ✅ SAFE: Handle undefined/null/non-array cases
   const newsItems = Array.isArray(latestNewsData) ? latestNewsData : [];
@@ -1572,10 +1854,13 @@ const renderNewsSection = () => {
   // Show loading state
   if (newsLoading) {
     return (
-      <View style={styles.newsSection}>
-        <TranslatableText style={[styles.sectionTitle, { fontSize: fontSize + 2 }]}>
-          Latest News
-        </TranslatableText>
+      <View 
+        style={styles.newsSection}
+        onLayout={(event) => {
+          newsSectionY.current = event.nativeEvent.layout.y;
+        }}
+      >
+        {renderNewsSectionHeader()}
         <View style={styles.newsCard}>
           <View style={styles.emptyNewsState}>
             <ActivityIndicator size="large" color="#e16e2b" />
@@ -1589,10 +1874,13 @@ const renderNewsSection = () => {
 // Show empty state
 if (newsItems.length === 0) {
   return (
-    <View style={styles.newsSection}>
-      <TranslatableText style={[styles.sectionTitle, { fontSize: fontSize + 2 }]}>
-        Latest News
-      </TranslatableText>
+    <View 
+      style={styles.newsSection}
+      onLayout={(event) => {
+        newsSectionY.current = event.nativeEvent.layout.y;
+      }}
+    >
+      {renderNewsSectionHeader()}
       
       <View style={styles.newsCard}>
         <View style={styles.emptyNewsState}>
@@ -1620,10 +1908,13 @@ if (newsItems.length === 0) {
 
 
   return (
-    <View style={styles.newsSection}>
-      <TranslatableText style={[styles.sectionTitle, { fontSize: fontSize + 2 }]}>
-        Latest News
-      </TranslatableText>
+    <View 
+      style={styles.newsSection}
+      onLayout={(event) => {
+        newsSectionY.current = event.nativeEvent.layout.y;
+      }}
+    >
+      {renderNewsSectionHeader()}
       
       {newsItems.map((item, index) => {
         // ✅ ADD: Safety check for item
@@ -1636,6 +1927,19 @@ if (newsItems.length === 0) {
               year: 'numeric'
             })
           : 'Recent';
+
+        // ✅ NEW: Determine whether to show the "respond" button.
+        // Shown when this LN item's user_input === 'Yes' (case-insensitive),
+        // it has a custom_text value to use as the button label, AND the
+        // user hasn't already successfully responded to this item.
+        const itemId = item._id || item.id;
+        const shouldShowRespondButton =
+          item.user_input &&
+          String(item.user_input).trim().toLowerCase() === 'yes' &&
+          item.custom_text &&
+          String(item.custom_text).trim() !== '' &&
+          !respondedNewsIds.has(itemId);
+        const isResponding = respondingNewsId === itemId;
 
         return (
           <View key={item._id || `news-${index}`} style={styles.newsCard}>
@@ -1692,6 +1996,26 @@ if (newsItems.length === 0) {
                   Read More
                 </TranslatableText>
                 <Icon name="arrow-forward" size={14} color="#e16e2b" />
+              </TouchableOpacity>
+            )}
+
+            {/* ✅ NEW: Small "custom_text" response button, only for LN items
+                where user_input === 'Yes'. Tapping it fetches the current
+                lat/long and calls the Create Announcement (respond) API. */}
+            {shouldShowRespondButton && (
+              <TouchableOpacity
+                style={styles.newsRespondButton}
+                onPress={() => handleNewsRespond(item)}
+                activeOpacity={0.7}
+                disabled={isResponding}
+              >
+                {isResponding ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={styles.newsRespondButtonText}>
+                    {item.custom_text}
+                  </Text>
+                )}
               </TouchableOpacity>
             )}
           </View>
@@ -1798,8 +2122,9 @@ const renderDebugSection = () => {
             onPress={() => setIsLanguageModalVisible(true)}>
             <Icon name="translate" size={24} color="#fff" />
           </TouchableOpacity>
+          {/* ✅ UPDATED: opens the Notifications screen (login required) */}
           <NotificationIcon
-            onPress={() => Alert.alert('Notifications', 'You have 3 new notifications!')}
+            onPress={handleNotificationPress}
             badgeCount={3}
             iconColor="#fff"
           />
@@ -1812,7 +2137,7 @@ const renderDebugSection = () => {
   </View>
 )}
 
-      <ScrollView style={styles.content}>
+      <ScrollView style={styles.content} ref={mainScrollViewRef}>
       <View style={styles.welcomeSection}>
    <TranslatableText style={[styles.welcomeSubtitle, { fontSize: fontSize+8 }]}>
     Welcome to {clientAppName} App
@@ -1943,6 +2268,29 @@ const styles = StyleSheet.create({
   },
   quickActionText: { color: '#333', textAlign: 'center', marginTop: 8, fontWeight: '500' },
   newsSection: { paddingHorizontal: 20, marginBottom: 20 },
+  // ✅ NEW: Row that holds "Latest News" title + History icon button
+  newsSectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 15,
+  },
+  historyIconButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff5f0',
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e16e2b',
+  },
+  historyIconText: {
+    color: '#e16e2b',
+    fontSize: 12,
+    fontWeight: '700',
+    marginLeft: 4,
+  },
   newsCard: {
     backgroundColor: '#fff',
     borderRadius: 12,
@@ -1967,6 +2315,30 @@ const styles = StyleSheet.create({
     borderTopColor: '#f0f0f0',
   },
   readMoreText: { color: '#e16e2b', fontSize: 14, fontWeight: '600', marginRight: 4 },
+  // ✅ NEW: Small custom_text respond button shown on LN items with user_input === 'Yes'
+  newsRespondButton: {
+    flexDirection: 'row',
+    alignSelf: 'flex-start',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#e16e2b',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 18,
+    marginTop: 12,
+    elevation: 2,
+    shadowColor: '#e16e2b',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3,
+    minHeight: 34,
+    minWidth: 60,
+  },
+  newsRespondButtonText: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
   emptyNewsState: { alignItems: 'center', padding: 20 },
   emptyStateText: { marginTop: 10, color: '#999', fontSize: 14 },
   chatButton: {

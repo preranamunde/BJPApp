@@ -19,7 +19,7 @@ import EncryptedStorage from 'react-native-encrypted-storage';
 import AuthService from '../utils/AuthService';
 import ConfigService from '../services/ConfigService';
 import ApiService from '../services/ApiService';
-import { updateUserLoginStatus } from '../../App'; // Import the helper function
+import { updateUserLoginStatus, syncFcmToken } from '../../App'; // ✅ FIX: also import syncFcmToken
 import bjpLogo from '../assets/logobjp.png';
 
 // Enhanced Logging Service for Login
@@ -1002,6 +1002,18 @@ const handleLogin = async () => {
     ]);
     console.log('✅ User email saved');
 
+    // ✅ FIX: This is the piece that was missing entirely — the login flow
+    // saved its own tokens manually and never called anything that syncs
+    // the FCM token to the backend. jwt_token is already saved above, so
+    // the Authorization header on this POST will be valid.
+    try {
+      console.log('📡 [FCM] Syncing token for logged-in user (login):', userEmail);
+      await syncFcmToken('user-login', userEmail);
+    } catch (fcmError) {
+      console.error('❌ [FCM] Error syncing token during login:', fcmError);
+      // Don't block login on a notification-sync failure.
+    }
+
     // ✅ STEP 10: CHECK ADMIN STATUS IMMEDIATELY
     const isAdminUser = userEmail === ownerEmail.toLowerCase() && ownerEmail !== '';
 
@@ -1277,6 +1289,8 @@ const handleLogin = async () => {
                 onChangeText={(text) => handleInputChange('password', text)}
                 placeholder="Enter your password"
                 secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
                 editable={!loading && !adminCheckLoading && !profileLoading}
               />
               <TouchableOpacity
@@ -1627,3 +1641,4 @@ headerLogoImage: {
 });
 
 export default LoginScreen;
+

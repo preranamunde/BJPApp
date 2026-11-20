@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "279402601999",
+    "project_id": "radhamohan-afdd3",
+    "storage_bucket": "radhamohan-afdd3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:279402601999:android:b99f4615bf971f93980d7a",
+        "android_client_info": {
+          "package_name": "com.nutantek.rmsingh"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBVHKMc_bM6tlLiC0IPRHCDKoDk1VvHg4Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

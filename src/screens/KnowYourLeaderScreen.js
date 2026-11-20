@@ -545,14 +545,13 @@ const handleKYLSave = async (updatedData) => {
   try {
     const baseUrl = await ConfigService.getBaseUrl();
     const apiUrl = `${baseUrl}/api/mediacorner`;
-    
+
     const currentUserInfo = await getCurrentUserRole();
     const userEmailId = currentUserInfo.loggedin_email || '';
 
     const formData = new FormData();
-    // ✅ CRITICAL: Send BOTH field names for backend compatibility
-    formData.append('regd_mobile_no', memberId);          // For media corner schema
-    formData.append('leader_regd_mobile_no', memberId);   // For authentication middleware
+    formData.append('regd_mobile_no', memberId);
+    formData.append('leader_regd_mobile_no', memberId);
     formData.append('user_email_id', userEmailId);
     formData.append('media_header', updatedData.media_header);
     formData.append('media_narration', updatedData.media_narration);
@@ -560,7 +559,6 @@ const handleKYLSave = async (updatedData) => {
     formData.append('media_type', 'KYL');
     formData.append('id', updatedData.id);
 
-    // If new image selected, append it
     if (updatedData.media_file && updatedData.media_file.uri) {
       const fileUri = updatedData.media_file.uri;
       const fileName = updatedData.media_file.fileName || fileUri.split('/').pop();
@@ -575,18 +573,8 @@ const handleKYLSave = async (updatedData) => {
       formData.append('media_file', null);
     }
 
-    console.log('📤 Sending PUT request to:', apiUrl);
-    console.log('📤 Request fields:', {
-      regd_mobile_no: memberId,
-      leader_regd_mobile_no: memberId,
-      user_email_id: userEmailId,
-      media_type: 'KYL',
-      id: updatedData.id
-    });
-
     const result = await ApiService.authPut(apiUrl, formData, {}, true);
 
-    // ✅ ADD ERROR HANDLER
     const success = await handleApiError(result, 'Update KYL media');
     if (!success) {
       return;
@@ -595,39 +583,53 @@ const handleKYLSave = async (updatedData) => {
     Alert.alert('✅ Success', 'KYL media updated successfully');
     setEditKYLModalVisible(false);
     setSelectedKYLItem(null);
-    loadInitialData(memberId);
+
+    // ✅ FIX: refetch fresh instead of loadInitialData()
+    setKylMediaLoading(true);
+    const freshKYL = await fetchKYLMedia(memberId);
+    if (freshKYL.success) {
+      setKylMediaData(freshKYL.data);
+      await LocalStorageService.storeData('KYL_MEDIA', freshKYL.data);
+    }
+    setKylMediaLoading(false);
+
   } catch (error) {
     console.error('❌ Error updating KYL media:', error);
     Alert.alert('Error', error.message || 'Failed to update KYL media');
+    setKylMediaLoading(false);
   }
 };
 
-// Handle KYL Media Delete
-// ✅ REPLACE handleKYLDelete in KnowYourLeaderScreen
 const handleKYLDelete = async (item) => {
   try {
     const baseUrl = await ConfigService.getBaseUrl();
     const currentUserInfo = await getCurrentUserRole();
     const userEmailId = currentUserInfo.loggedin_email || '';
-    
-    // ✅ CRITICAL: Send BOTH field names in query parameters
+
     const apiUrl = `${baseUrl}/api/mediacorner/?regd_mobile_no=${memberId}&leader_regd_mobile_no=${memberId}&user_email_id=${encodeURIComponent(userEmailId)}&id=${item._id || item.id}`;
-    
-    console.log('🗑️ Deleting KYL media:', apiUrl);
-    
+
     const result = await ApiService.authDelete(apiUrl);
 
-    // ✅ ADD ERROR HANDLER
     const success = await handleApiError(result, 'Delete KYL media');
     if (!success) {
       return;
     }
 
     Alert.alert('Success', 'KYL media deleted successfully');
-    loadInitialData(memberId);
+
+    // ✅ FIX: refetch fresh instead of loadInitialData()
+    setKylMediaLoading(true);
+    const freshKYL = await fetchKYLMedia(memberId);
+    if (freshKYL.success) {
+      setKylMediaData(freshKYL.data);
+      await LocalStorageService.storeData('KYL_MEDIA', freshKYL.data);
+    }
+    setKylMediaLoading(false);
+
   } catch (error) {
     console.error('Error deleting KYL media:', error);
     Alert.alert('Error', 'Failed to delete KYL media');
+    setKylMediaLoading(false);
   }
 };
 
@@ -637,7 +639,7 @@ const handleKYLAdd = async (selectedImage) => {
   try {
     const baseUrl = await ConfigService.getBaseUrl();
     const apiUrl = `${baseUrl}/api/mediacorner`;
-    
+
     const currentUserInfo = await getCurrentUserRole();
     const userEmailId = currentUserInfo.loggedin_email || '';
 
@@ -649,16 +651,14 @@ const handleKYLAdd = async (selectedImage) => {
     });
 
     const formData = new FormData();
-    // ✅ CRITICAL: Send BOTH field names for backend compatibility
-    formData.append('regd_mobile_no', memberId);          // For media corner schema
-    formData.append('leader_regd_mobile_no', memberId);   // For authentication middleware
+    formData.append('regd_mobile_no', memberId);
+    formData.append('leader_regd_mobile_no', memberId);
     formData.append('user_email_id', userEmailId);
     formData.append('media_header', 'null');
     formData.append('media_narration', 'null');
     formData.append('media_url', 'null');
     formData.append('media_type', 'KYL');
 
-    // Append the selected image file
     const fileUri = selectedImage.uri;
     const fileName = selectedImage.fileName || fileUri.split('/').pop();
     const fileType = selectedImage.type || 'image/jpeg';
@@ -669,19 +669,9 @@ const handleKYLAdd = async (selectedImage) => {
       type: fileType,
     });
 
-    console.log('📤 Sending POST request to:', apiUrl);
-    console.log('📤 Request fields:', {
-      regd_mobile_no: memberId,
-      leader_regd_mobile_no: memberId,
-      user_email_id: userEmailId,
-      media_type: 'KYL'
-    });
-
     const result = await ApiService.authPost(apiUrl, formData, {}, true);
+    console.log('📥 POST Response (raw):', JSON.stringify(result, null, 2));
 
-    console.log('📥 POST Response:', result);
-
-    // ✅ ADD ERROR HANDLER
     const success = await handleApiError(result, 'Add KYL media');
     if (!success) {
       return;
@@ -689,7 +679,39 @@ const handleKYLAdd = async (selectedImage) => {
 
     Alert.alert('✅ Success', 'KYL media added successfully');
     setAddKYLModalVisible(false);
-    loadInitialData(memberId);
+
+    // ✅ OPTIMISTIC UPDATE: show the picked image immediately using its local URI.
+    // We don't wait on the server's GET/asset round-trip to prove the image exists.
+    const tempId = 'temp_' + Date.now();
+    const optimisticItem = {
+      _id: tempId,
+      id: tempId,
+      media_type: 'KYL',
+      media_header: null,
+      media_narration: null,
+      media_url: null,
+      localUri: fileUri, // used by KYLMediaImage to skip the network fetch
+    };
+    setKylMediaData(prev => [optimisticItem, ...(prev || [])]);
+
+    // ✅ BACKGROUND SYNC: try to replace optimistic data with real server data,
+    // but only if the server actually returns a non-empty, valid list.
+    setTimeout(async () => {
+      try {
+        const freshKYL = await fetchKYLMedia(memberId);
+        console.log('🔄 Background KYL sync result:', freshKYL);
+
+        if (freshKYL.success && Array.isArray(freshKYL.data) && freshKYL.data.length > 0) {
+          setKylMediaData(freshKYL.data);
+          await LocalStorageService.storeData('KYL_MEDIA', freshKYL.data);
+        } else {
+          console.log('⚠️ Background sync returned no usable data — keeping optimistic item visible');
+        }
+      } catch (syncError) {
+        console.log('⚠️ Background KYL sync failed, keeping optimistic item:', syncError);
+      }
+    }, 1500);
+
   } catch (error) {
     console.error('❌ Error adding KYL media:', error);
     Alert.alert('Error', error.message || 'Failed to add KYL media');
@@ -1154,54 +1176,96 @@ const fetchTimeline = async (memberIdentifier) => {
 const fetchKYLMedia = async (memberIdentifier) => {
   try {
     console.log('📸 Fetching KYL media for member:', memberIdentifier);
-    const baseUrl = await ConfigService.getBaseUrl();
-    
-    // Get current user info for email parameter
-    const currentUserInfo = await getCurrentUserRole();
-    const userEmailId = currentUserInfo.loggedin_email || '';
-    
-    // Build the endpoint with KYL media_type
-    const endpoint = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${encodeURIComponent(memberIdentifier)}&user_email_id=${encodeURIComponent(userEmailId)}&media_type=KYL`;
-    
-    console.log('🔍 Fetching KYL media from:', endpoint);
 
-    // Use authGet which includes Authorization + x-app-key headers
+    const baseUrl = await ConfigService.getBaseUrl();
+
+    const currentUserInfo = await getCurrentUserRole();
+    const userEmailId = currentUserInfo?.loggedin_email || '';
+
+    const endpoint =
+      `${baseUrl}/api/mediacorner/` +
+      `?leader_regd_mobile_no=${encodeURIComponent(memberIdentifier)}` +
+      `&user_email_id=${encodeURIComponent(userEmailId)}` +
+      `&media_type=KYL`;
+
+    console.log('🔍 KYL GET URL:', endpoint);
+    console.log('🔍 KYL GET params:', {
+      leader_regd_mobile_no: memberIdentifier,
+      user_email_id: userEmailId,
+      media_type: 'KYL',
+    });
+
     const result = await ApiService.authGet(endpoint);
 
-    console.log('📸 KYL Media API Response:', result);
+    // IMPORTANT: print complete response
+    console.log(
+      '📥 KYL GET RAW RESPONSE:',
+      JSON.stringify(result, null, 2)
+    );
 
-    if (result.success && result.data) {
-      // Handle different response structures
-      let items = [];
-      
-      if (Array.isArray(result.data)) {
-        items = result.data;
-      } else if (result.data.media_items) {
-        items = result.data.media_items;
-      } else if (result.data.items) {
-        items = result.data.items;
-      }
+    if (!result || !result.success) {
+      console.log('⚠️ KYL GET failed:', result);
 
-      console.log('✅ KYL Media items found:', items.length);
       return {
-        success: true,
-        data: items,
-        error: null
-      };
-    } else {
-      console.log('⚠️ No KYL media data found');
-      return {
-        success: true,
+        success: false,
         data: [],
-        error: null
+        error: result?.message || 'Failed to fetch KYL media',
       };
     }
+
+    // ------------------------------------------
+    // Normalize different possible API structures
+    // ------------------------------------------
+
+    let items = [];
+
+    const responseData = result?.data;
+
+    if (Array.isArray(responseData)) {
+      // { success: true, data: [...] }
+      items = responseData;
+    } else if (Array.isArray(responseData?.media_items)) {
+      // { success: true, data: { media_items: [...] } }
+      items = responseData.media_items;
+    } else if (Array.isArray(responseData?.items)) {
+      // { success: true, data: { items: [...] } }
+      items = responseData.items;
+    } else if (Array.isArray(responseData?.data)) {
+      // { success: true, data: { data: [...] } }
+      items = responseData.data;
+    } else if (Array.isArray(responseData?.media)) {
+      // { success: true, data: { media: [...] } }
+      items = responseData.media;
+    } else if (Array.isArray(result?.items)) {
+      // { success: true, items: [...] }
+      items = result.items;
+    } else if (Array.isArray(result?.data?.result)) {
+      // { success: true, data: { result: [...] } }
+      items = result.data.result;
+    }
+
+    console.log('✅ KYL Media items found:', items.length);
+
+    if (items.length > 0) {
+      console.log(
+        '📸 First KYL media item:',
+        JSON.stringify(items[0], null, 2)
+      );
+    }
+
+    return {
+      success: true,
+      data: items,
+      error: null,
+    };
+
   } catch (error) {
-    console.error('❌ API Error (KYL media):', error);
-    return { 
-      success: false, 
+    console.error('❌ KYL GET API Error:', error);
+
+    return {
+      success: false,
       data: [],
-      error: error.message 
+      error: error?.message || 'Failed to fetch KYL media',
     };
   }
 };
@@ -5053,28 +5117,36 @@ const KYLMediaImage = React.memo(({ item, index, isAdmin }) => {
 
   useEffect(() => {
     let mounted = true;
-    
+
     const loadKYLImage = async () => {
+      // ✅ OPTIMISTIC ITEM: use the local picked-image URI directly, no network call needed
+      if (item.localUri) {
+        console.log('🟢 Using local URI for optimistic KYL item:', item.localUri);
+        setImageUri(item.localUri);
+        setImageLoading(false);
+        return;
+      }
+
       if (!item.media_file) {
         console.log('⚠️ No media_file for item:', item._id);
         setImageLoading(false);
         return;
       }
-      
+
       setImageLoading(true);
       setImageError(false);
-      
+
       try {
         const currentUserInfo = await getCurrentUserRole();
         const userEmailId = currentUserInfo.loggedin_email || '';
-        
+
         let mediaUrl = item.media_file;
-        
+
         if (mediaUrl.startsWith('http://') || mediaUrl.startsWith('https://')) {
           if (mediaUrl.includes('ngrok-free.app:')) {
             mediaUrl = mediaUrl.replace(/:(\d+)\//, '/');
           }
-          
+
           if (mediaUrl.includes('localhost:5000') || mediaUrl.includes('localhost:')) {
             const baseUrl = await ConfigService.getBaseUrl();
             mediaUrl = mediaUrl.replace(/http:\/\/localhost:\d+/, baseUrl);
@@ -5084,13 +5156,15 @@ const KYLMediaImage = React.memo(({ item, index, isAdmin }) => {
           const cleanMediaFile = mediaUrl.replace(/^[\\\/]+/, '');
           const encodedMediaFile = encodeURIComponent(cleanMediaFile);
           const encodedEmail = encodeURIComponent(userEmailId);
-          
+
           mediaUrl = `${baseUrl}/api/mediacorner/asset/?leader_regd_mobile_no=${memberId}&user_email_id=${encodedEmail}&media_file=${encodedMediaFile}`;
         }
-        
+
+        console.log('🔍 Fetching KYL image asset from:', mediaUrl);
+
         const appKey = await EncryptedStorage.getItem('APP_KEY');
         const accessToken = await EncryptedStorage.getItem('accessToken');
-        
+
         const response = await fetch(mediaUrl, {
           method: 'GET',
           headers: {
@@ -5101,20 +5175,22 @@ const KYLMediaImage = React.memo(({ item, index, isAdmin }) => {
           },
         });
 
+        console.log('📥 KYL asset fetch status:', response.status);
+
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}: ${response.statusText}`);
         }
 
         const blob = await response.blob();
         const reader = new FileReader();
-        
+
         reader.onloadend = () => {
           if (mounted) {
             setImageUri(reader.result);
             setImageLoading(false);
           }
         };
-        
+
         reader.onerror = (error) => {
           console.error('❌ FileReader error:', error);
           if (mounted) {
@@ -5122,9 +5198,9 @@ const KYLMediaImage = React.memo(({ item, index, isAdmin }) => {
             setImageLoading(false);
           }
         };
-        
+
         reader.readAsDataURL(blob);
-        
+
       } catch (error) {
         console.error('❌ Error loading KYL image:', error);
         if (mounted) {
@@ -5133,15 +5209,15 @@ const KYLMediaImage = React.memo(({ item, index, isAdmin }) => {
         }
       }
     };
-    
+
     loadKYLImage();
-    
+
     return () => {
       mounted = false;
     };
-  }, [item.media_file, memberId]);
+  }, [item.media_file, item.localUri, memberId]);
 
-const handleMenuPress = (event) => {
+  const handleMenuPress = (event) => {
     const { pageX, pageY } = event.nativeEvent;
     setMenuPosition({ x: pageX, y: pageY + 10 });
     setMenuVisible(true);
@@ -5159,8 +5235,8 @@ const handleMenuPress = (event) => {
       'Are you sure you want to delete this image?',
       [
         { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Yes', 
+        {
+          text: 'Yes',
           onPress: () => handleKYLDelete(item),
           style: 'destructive'
         }
@@ -5170,9 +5246,8 @@ const handleMenuPress = (event) => {
 
   return (
     <View style={styles.kylMediaItem}>
-      {/* ✅ Three Dot Menu Button - Only show for admin */}
-      {isAdmin && (
-        <TouchableOpacity 
+      {isAdmin && !item.localUri && (
+        <TouchableOpacity
           style={styles.kylMediaMenuButton}
           onPress={handleMenuPress}
           activeOpacity={0.7}
@@ -5181,7 +5256,6 @@ const handleMenuPress = (event) => {
         </TouchableOpacity>
       )}
 
-      {/* ✅ Only show menu dropdown for admin */}
       {isAdmin && (
         <ThreeDotMenu
           visible={menuVisible}
@@ -5205,7 +5279,6 @@ const handleMenuPress = (event) => {
         </View>
       )}
 
-      {/* ✅ WRAP IMAGE IN TOUCHABLE OPACITY TO MAKE IT CLICKABLE */}
       {!imageLoading && !imageError && imageUri && (
         <TouchableOpacity
           activeOpacity={0.8}
@@ -5220,9 +5293,9 @@ const handleMenuPress = (event) => {
             }
           }}
         >
-          <Image 
+          <Image
             source={{ uri: imageUri }}
-            style={styles.kylMediaImage} 
+            style={styles.kylMediaImage}
             resizeMode="cover"
           />
         </TouchableOpacity>

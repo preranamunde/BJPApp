@@ -100,6 +100,21 @@ const CustomDrawer = ({ navigation, handleLogout, handleEditProfile, handleMyPro
   const lastCheckTimeRef = useRef(0);
   const isLoadingRef = useRef(false);
   const isMountedRef = useRef(true);
+
+  // ✅ LEAK FIX: track the "switch to background polling" setTimeout so it
+  // can be cancelled — on unmount, and before scheduling a new one — instead
+  // of firing uncontrollably later and creating an interval nothing will
+  // ever clear.
+  const backgroundPollingTimeoutRef = useRef(null);
+
+  // ✅ LEAK FIX: only ever schedule the switch-to-background-polling timeout
+  // once per mount. Without this, every re-render where isUserLoggedIn/
+  // userName/userMobile change (which happens repeatedly while profile data
+  // streams in right after login) re-armed a brand new 2-second timeout,
+  // stacking up multiple pending timeouts that each independently replaced
+  // pollingIntervalRef.current — orphaning any interval created by an
+  // earlier one of those timeouts.
+  const hasSwitchedToBackgroundRef = useRef(false);
   
   // ✅ Load user data IMMEDIATELY on mount - TRIPLE LOAD for reliability
   useEffect(() => {
@@ -140,6 +155,14 @@ const CustomDrawer = ({ navigation, handleLogout, handleEditProfile, handleMyPro
       isMountedRef.current = false;
       if (pollingIntervalRef.current) {
         clearInterval(pollingIntervalRef.current);
+        pollingIntervalRef.current = null;
+      }
+      // ✅ LEAK FIX: cancel the background-polling switch timeout on unmount
+      // so it can't fire after the component is gone and spin up an
+      // interval that never gets cleared.
+      if (backgroundPollingTimeoutRef.current) {
+        clearTimeout(backgroundPollingTimeoutRef.current);
+        backgroundPollingTimeoutRef.current = null;
       }
       unsubscribe();
       focusUnsubscribe();
@@ -179,11 +202,24 @@ const CustomDrawer = ({ navigation, handleLogout, handleEditProfile, handleMyPro
         userName && 
         userName !== 'Guest User' && 
         userName !== 'User' && 
-        userName.trim() !== '') {
+        userName.trim() !== '' &&
+        !hasSwitchedToBackgroundRef.current) {
       console.log('✅ User data CONFIRMED loaded:', userName, 'Mobile:', userMobile);
-      
+
+      // ✅ LEAK FIX: only schedule this once per mount.
+      hasSwitchedToBackgroundRef.current = true;
+
+      // ✅ LEAK FIX: clear any previous pending instance before scheduling
+      // (defensive — shouldn't happen now that the ref guard above exists,
+      // but keeps this safe even if the guard is ever removed later).
+      if (backgroundPollingTimeoutRef.current) {
+        clearTimeout(backgroundPollingTimeoutRef.current);
+      }
+
       // Stop aggressive polling after data is confirmed
-      setTimeout(() => {
+      backgroundPollingTimeoutRef.current = setTimeout(() => {
+        backgroundPollingTimeoutRef.current = null;
+        if (!isMountedRef.current) return; // component gone — do nothing
         if (pollingIntervalRef.current) {
           clearInterval(pollingIntervalRef.current);
           // Switch to very slow background polling (every 10 seconds)

@@ -176,7 +176,7 @@ class ConstituencyLoggingService {
 // Screen dimensions for responsive design
 const { width } = Dimensions.get('window');
 
-const ACMediaImage = React.memo(({ item, index, memberId, isAdmin, onEdit, onDelete }) => {
+const ACMediaImage = React.memo(({ item, index, memberId, userEmail, isAdmin, onEdit, onDelete }) => {
   const [imageUri, setImageUri] = useState(null);
   const [imageLoading, setImageLoading] = useState(true);
   const [imageError, setImageError] = useState(false);
@@ -185,28 +185,42 @@ const ACMediaImage = React.memo(({ item, index, memberId, isAdmin, onEdit, onDel
 
   useEffect(() => {
     let mounted = true;
-    
+
     const loadACImage = async () => {
+      if (item.localUri) {
+        console.log('🟢 Using local URI for optimistic AC item:', item.localUri);
+        setImageUri(item.localUri);
+        setImageLoading(false);
+        return;
+      }
+
       if (!item.media_file) {
         console.log('⚠️ No media_file for item:', item._id);
         setImageLoading(false);
         return;
       }
-      
+
       setImageLoading(true);
       setImageError(false);
-      
+
       try {
-        const currentUserInfo = await getCurrentUserRole();
-        const userEmailId = currentUserInfo.loggedin_email || '';
-        
+        // ✅ FIX: use the userEmail passed in from the parent (already resolved
+        // with a robust fallback chain), instead of independently calling
+        // getCurrentUserRole() here — that could return an empty
+        // loggedin_email on first mount and silently break the request.
+        let userEmailId = userEmail;
+        if (!userEmailId) {
+          const currentUserInfo = await getCurrentUserRole();
+          userEmailId = currentUserInfo.loggedin_email || '';
+        }
+
         let mediaUrl = item.media_file;
-        
+
         if (mediaUrl.startsWith('http://') || mediaUrl.startsWith('https://')) {
           if (mediaUrl.includes('ngrok-free.app:')) {
             mediaUrl = mediaUrl.replace(/:(\d+)\//, '/');
           }
-          
+
           if (mediaUrl.includes('localhost:5000') || mediaUrl.includes('localhost:')) {
             const baseUrl = await ConfigService.getBaseUrl();
             mediaUrl = mediaUrl.replace(/http:\/\/localhost:\d+/, baseUrl);
@@ -216,14 +230,15 @@ const ACMediaImage = React.memo(({ item, index, memberId, isAdmin, onEdit, onDel
           const cleanMediaFile = mediaUrl.replace(/^[\\\/]+/, '');
           const encodedMediaFile = encodeURIComponent(cleanMediaFile);
           const encodedEmail = encodeURIComponent(userEmailId);
-          
+
           mediaUrl = `${baseUrl}/api/mediacorner/asset/?leader_regd_mobile_no=${memberId}&user_email_id=${encodedEmail}&media_file=${encodedMediaFile}`;
         }
-        
-        const EncryptedStorage = require('react-native-encrypted-storage').default;
+
+        console.log('🔍 Fetching AC image asset from:', mediaUrl);
+
         const appKey = await EncryptedStorage.getItem('APP_KEY');
         const accessToken = await EncryptedStorage.getItem('accessToken');
-        
+
         const response = await fetch(mediaUrl, {
           method: 'GET',
           headers: {
@@ -234,20 +249,22 @@ const ACMediaImage = React.memo(({ item, index, memberId, isAdmin, onEdit, onDel
           },
         });
 
+        console.log('📥 AC asset fetch status:', response.status);
+
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}: ${response.statusText}`);
         }
 
         const blob = await response.blob();
         const reader = new FileReader();
-        
+
         reader.onloadend = () => {
           if (mounted) {
             setImageUri(reader.result);
             setImageLoading(false);
           }
         };
-        
+
         reader.onerror = (error) => {
           console.error('❌ FileReader error:', error);
           if (mounted) {
@@ -255,9 +272,9 @@ const ACMediaImage = React.memo(({ item, index, memberId, isAdmin, onEdit, onDel
             setImageLoading(false);
           }
         };
-        
+
         reader.readAsDataURL(blob);
-        
+
       } catch (error) {
         console.error('❌ Error loading AC image:', error);
         if (mounted) {
@@ -266,13 +283,13 @@ const ACMediaImage = React.memo(({ item, index, memberId, isAdmin, onEdit, onDel
         }
       }
     };
-    
+
     loadACImage();
-    
+
     return () => {
       mounted = false;
     };
-  }, [item.media_file, memberId]);
+  }, [item.media_file, item.localUri, memberId, userEmail]);
 
   const handleMenuPress = (event) => {
     const { pageX, pageY } = event.nativeEvent;
@@ -292,8 +309,8 @@ const ACMediaImage = React.memo(({ item, index, memberId, isAdmin, onEdit, onDel
       'Are you sure you want to delete this image?',
       [
         { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Yes', 
+        {
+          text: 'Yes',
           onPress: () => onDelete(item),
           style: 'destructive'
         }
@@ -303,9 +320,8 @@ const ACMediaImage = React.memo(({ item, index, memberId, isAdmin, onEdit, onDel
 
   return (
     <View style={styles.acMediaItem}>
-      {/* ✅ Three Dot Menu Button - Only show for admin */}
-      {isAdmin && (
-        <TouchableOpacity 
+      {isAdmin && !item.localUri && (
+        <TouchableOpacity
           style={styles.acMediaMenuButton}
           onPress={handleMenuPress}
           activeOpacity={0.7}
@@ -314,7 +330,6 @@ const ACMediaImage = React.memo(({ item, index, memberId, isAdmin, onEdit, onDel
         </TouchableOpacity>
       )}
 
-      {/* ✅ Only show menu dropdown for admin */}
       {isAdmin && (
         <ThreeDotMenu
           visible={menuVisible}
@@ -338,7 +353,6 @@ const ACMediaImage = React.memo(({ item, index, memberId, isAdmin, onEdit, onDel
         </View>
       )}
 
-      {/* ✅ CLICKABLE IMAGE - Opens media_url when tapped */}
       {!imageLoading && !imageError && imageUri && (
         <TouchableOpacity
           activeOpacity={0.8}
@@ -353,9 +367,9 @@ const ACMediaImage = React.memo(({ item, index, memberId, isAdmin, onEdit, onDel
             }
           }}
         >
-          <Image 
+          <Image
             source={{ uri: imageUri }}
-            style={styles.acMediaImage} 
+            style={styles.acMediaImage}
             resizeMode="cover"
           />
         </TouchableOpacity>
@@ -468,25 +482,29 @@ const acMediaAutoScrollInterval = useRef(null);
 const [editMemberImageModalVisible, setEditMemberImageModalVisible] = useState(false);
 const [selectedMemberImage, setSelectedMemberImage] = useState(null);
 const [memberImageLoading, setMemberImageLoading] = useState(false);
+const [memberImageDisplayUri, setMemberImageDisplayUri] = useState(null);
+const [memberImageDisplayLoading, setMemberImageDisplayLoading] = useState(false);
 // Add these with your other state declarations at the top of the component
 const [headerDropdownVisible, setHeaderDropdownVisible] = useState(false);
 const [headerDropdownPosition, setHeaderDropdownPosition] = useState({ x: 0, y: 0 });
+const [resolvedUserEmail, setResolvedUserEmail] = useState('');
 const handleACEdit = (item) => {
   setSelectedACItem(item);
   setEditACModalVisible(true);
 };
 
 // Handle AC Media Save
+// Handle AC Media Save
 const handleACSave = async (updatedData) => {
   try {
     const baseUrl = await ConfigService.getBaseUrl();
     const apiUrl = `${baseUrl}/api/mediacorner`;
-    
+
     const currentUserInfo = await getCurrentUserRole();
     const userEmailId = currentUserInfo.loggedin_email || '';
 
     const formData = new FormData();
-    formData.append('leader_regd_mobile_no', regdMobileNo);  // ✅ FIXED
+    formData.append('leader_regd_mobile_no', regdMobileNo);
     formData.append('user_email_id', userEmailId);
     formData.append('media_header', updatedData.media_header);
     formData.append('media_narration', updatedData.media_narration);
@@ -494,7 +512,6 @@ const handleACSave = async (updatedData) => {
     formData.append('media_type', 'AC');
     formData.append('id', updatedData.id);
 
-    // If new image selected, append it
     if (updatedData.media_file && updatedData.media_file.uri) {
       const fileUri = updatedData.media_file.uri;
       const fileName = updatedData.media_file.fileName || fileUri.split('/').pop();
@@ -509,77 +526,106 @@ const handleACSave = async (updatedData) => {
       formData.append('media_file', null);
     }
 
-    console.log('📤 Sending PUT request to:', apiUrl);
-
     const result = await ApiService.authPut(apiUrl, formData, {}, true);
 
-    if (result.success) {
-      await UpdateStatusService.markApiStale(regdMobileNo, 'updatedACMedia');
-      console.log('✅ Marked AC_MEDIA cache as stale');
-      Alert.alert('✅ Success', 'AC media updated successfully');
-      setEditACModalVisible(false);
-      setSelectedACItem(null);
-      fetchConstituencyData(regdMobileNo); // Refresh the data
-    } else {
-      throw new Error(result.message || 'Update failed');
+    if (!result.success) {
+      Alert.alert('Error', 'Failed to update media. Please try again.');
+      return;
     }
+
+    await UpdateStatusService.markApiStale(regdMobileNo, 'updatedACMedia');
+    setEditACModalVisible(false);
+    setSelectedACItem(null);
+
+    if (updatedData.media_file && updatedData.media_file.uri) {
+      setAcMediaData(prev =>
+        (prev || []).map(i =>
+          (i._id === updatedData.id || i.id === updatedData.id)
+            ? { ...i, localUri: updatedData.media_file.uri }
+            : i
+        )
+      );
+    }
+
+    (async () => {
+      try {
+        // ✅ UPDATED: pass the resolved email instead of calling fetchACMedia with just the mobile number
+        const freshAC = await fetchACMedia(regdMobileNo, resolvedUserEmail || loggedInEmail || ownerEmail);
+        if (freshAC.success && Array.isArray(freshAC.data) && freshAC.data.length > 0) {
+          setAcMediaData(freshAC.data);
+          await LocalStorageService.storeData('AC_MEDIA', freshAC.data);
+        }
+      } catch (syncError) {
+        console.log('⚠️ Background AC sync failed:', syncError);
+      }
+    })();
+
   } catch (error) {
     console.error('❌ Error updating AC media:', error);
-    Alert.alert('Error', error.message || 'Failed to update AC media');
+    Alert.alert('Error', 'Failed to update media. Please try again.');
   }
 };
 
+// Handle AC Media Delete
 // Handle AC Media Delete
 const handleACDelete = async (item) => {
   try {
     const baseUrl = await ConfigService.getBaseUrl();
     const currentUserInfo = await getCurrentUserRole();
     const userEmailId = currentUserInfo.loggedin_email || '';
-    
+
     const apiUrl = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodeURIComponent(userEmailId)}&id=${item._id || item.id}`;
-    
+
     const result = await ApiService.authDelete(apiUrl);
 
-    if (result.success) {
-            await UpdateStatusService.markApiStale(regdMobileNo, 'updatedACMedia');
-      console.log('✅ Marked AC_MEDIA cache as stale');
-
-      Alert.alert('Success', 'AC media deleted successfully');
-      fetchConstituencyData(regdMobileNo); // Refresh the data
-    } else {
-      throw new Error(result.message || 'Delete failed');
+    if (!result.success) {
+      Alert.alert('Error', 'Failed to delete media. Please try again.');
+      return;
     }
+
+    await UpdateStatusService.markApiStale(regdMobileNo, 'updatedACMedia');
+
+    setAcMediaData(prev =>
+      (prev || []).filter(i => (i._id || i.id) !== (item._id || item.id))
+    );
+
+    (async () => {
+      try {
+        // ✅ UPDATED: pass the resolved email instead of calling fetchACMedia with just the mobile number
+        const freshAC = await fetchACMedia(regdMobileNo, resolvedUserEmail || loggedInEmail || ownerEmail);
+        if (freshAC.success && Array.isArray(freshAC.data)) {
+          setAcMediaData(freshAC.data);
+          await LocalStorageService.storeData('AC_MEDIA', freshAC.data);
+        }
+      } catch (syncError) {
+        console.log('⚠️ Background AC sync failed:', syncError);
+      }
+    })();
+
   } catch (error) {
-    console.error('Error deleting AC media:', error);
-    Alert.alert('Error', 'Failed to delete AC media');
+    console.error('❌ Error deleting AC media:', error);
+    Alert.alert('Error', 'Failed to delete media. Please try again.');
   }
 };
 
+// Handle AC Media Add/Create
 // Handle AC Media Add/Create
 const handleACAdd = async (selectedImage) => {
   try {
     const baseUrl = await ConfigService.getBaseUrl();
     const apiUrl = `${baseUrl}/api/mediacorner`;
-    
+
     const currentUserInfo = await getCurrentUserRole();
     const userEmailId = currentUserInfo.loggedin_email || '';
 
-    console.log('📤 Creating new AC media with:', {
-      mobile: regdMobileNo,
-      email: userEmailId,
-      mediaType: 'AC',
-      fileName: selectedImage.fileName
-    });
-
     const formData = new FormData();
-    formData.append('leader_regd_mobile_no', regdMobileNo);  // ✅ FIXED
+    formData.append('leader_regd_mobile_no', regdMobileNo);
     formData.append('user_email_id', userEmailId);
     formData.append('media_header', 'null');
     formData.append('media_narration', 'null');
     formData.append('media_url', 'null');
     formData.append('media_type', 'AC');
 
-    // Append the selected image file
     const fileUri = selectedImage.uri;
     const fileName = selectedImage.fileName || fileUri.split('/').pop();
     const fileType = selectedImage.type || 'image/jpeg';
@@ -590,25 +636,51 @@ const handleACAdd = async (selectedImage) => {
       type: fileType,
     });
 
-    console.log('📤 FormData prepared with media_type: AC');
-    console.log('📤 Sending POST request to:', apiUrl);
-
     const result = await ApiService.authPost(apiUrl, formData, {}, true);
+    console.log('📥 AC POST Response:', JSON.stringify(result, null, 2));
 
-    console.log('📥 POST Response:', result);
-
-    if (result.success) {
-         await UpdateStatusService.markApiStale(regdMobileNo, 'updatedACMedia');
-      console.log('✅ Marked AC_MEDIA cache as stale');
-      Alert.alert('✅ Success', 'AC media added successfully');
-      setAddACModalVisible(false);
-      fetchConstituencyData(regdMobileNo); // Refresh the data
-    } else {
-      throw new Error(result.message || 'Creation failed');
+    if (!result.success) {
+      Alert.alert('Error', 'Failed to add media. Please try again.');
+      return;
     }
+
+    await UpdateStatusService.markApiStale(regdMobileNo, 'updatedACMedia');
+    setAddACModalVisible(false);
+
+    // ✅ OPTIMISTIC UPDATE: show the picked image immediately using its local URI
+    const tempId = 'temp_' + Date.now();
+    const optimisticItem = {
+      _id: tempId,
+      id: tempId,
+      media_type: 'AC',
+      media_header: null,
+      media_narration: null,
+      media_url: null,
+      localUri: fileUri,
+    };
+    setAcMediaData(prev => [optimisticItem, ...(prev || [])]);
+
+    // ✅ BACKGROUND SYNC: bypass the cache logic entirely, call fetchACMedia directly
+    (async () => {
+      try {
+        // ✅ UPDATED: pass the resolved email instead of calling fetchACMedia with just the mobile number
+        const freshAC = await fetchACMedia(regdMobileNo, resolvedUserEmail || loggedInEmail || ownerEmail);
+        console.log('🔄 Background AC sync result:', freshAC);
+
+        if (freshAC.success && Array.isArray(freshAC.data) && freshAC.data.length > 0) {
+          setAcMediaData(freshAC.data);
+          await LocalStorageService.storeData('AC_MEDIA', freshAC.data);
+        } else {
+          console.log('⚠️ Background AC sync returned no usable data — keeping optimistic item visible');
+        }
+      } catch (syncError) {
+        console.log('⚠️ Background AC sync failed:', syncError);
+      }
+    })();
+
   } catch (error) {
     console.error('❌ Error adding AC media:', error);
-    Alert.alert('Error', error.message || 'Failed to add AC media');
+    Alert.alert('Error', 'Failed to add media. Please try again.');
   }
 };
 
@@ -1240,6 +1312,11 @@ const fetchConstituencyData = async (mobileNo) => {
       emailToUse = 'sanjay.jaiswal@gmail.com';
     }
 
+    // ✅ FIX: store this resolved email in state so it can be reused for
+    // rendering individual AC media images (ACMediaImage) without them
+    // having to independently re-derive it and risk getting a stale/empty value.
+    setResolvedUserEmail(emailToUse);
+
     // ✅ STEP 1: CHECK IF FIRST LAUNCH
     const isFirstLaunch = await LocalStorageService.isFirstLaunch();
     console.log('🚀 Is First Launch:', isFirstLaunch);
@@ -1290,7 +1367,7 @@ const fetchConstituencyData = async (mobileNo) => {
         fetchConstituencyProfile,
         mobileNo,
         emailToUse,
-        updateFlags?.updatedCP || isFirstLaunch
+        updateFlags?.updatedCP || updateFlags?.updatedCPImage || isFirstLaunch
       ),
       loadDataWithCache(
         'ASSEMBLY_CONSTITUENCIES',
@@ -1303,6 +1380,7 @@ const fetchConstituencyData = async (mobileNo) => {
         'AC_MEDIA',
         fetchACMedia,
         mobileNo,
+        emailToUse, // ✅ FIX: pass the resolved email through instead of leaving fetchACMedia to fend for itself
         updateFlags?.updatedACMedia || isFirstLaunch
       )
     ]);
@@ -1313,7 +1391,6 @@ const fetchConstituencyData = async (mobileNo) => {
                                       constituencyResult.data.constituency_profile || 
                                       constituencyResult.data;
 
-      // Normalize member image URL if present
       if (constituencyProfileData.member_image && 
           constituencyProfileData.member_image !== 'none' && 
           constituencyProfileData.member_image !== 'placeholder') {
@@ -1350,9 +1427,12 @@ const fetchConstituencyData = async (mobileNo) => {
       };
       
       setConstituencyData(cleanedData);
+      loadMemberImageDisplay(mobileNo);
+      
     } else {
       console.warn('⚠️ No constituency profile found');
       setConstituencyData(null);
+      setMemberImageDisplayUri(null);
     }
 
     // ✅ STEP 5: PROCESS ASSEMBLY CONSTITUENCIES
@@ -1391,7 +1471,6 @@ const fetchConstituencyData = async (mobileNo) => {
       await LocalStorageService.setHasLaunched();
       console.log('✅ First launch completed - App marked as launched');
       
-      // Create initial update flags (all false since we just fetched everything)
       const initialFlags = {
         updatedCP: false,
         updatedAC: false,
@@ -1437,8 +1516,8 @@ const fetchAndStoreData = async (cacheKey, fetchFunction, ...params) => {
 // ✅ HELPER: Load data with caching logic
 const loadDataWithCache = async (cacheKey, fetchFunction, ...params) => {
   try {
-    const updateFlag = params[params.length - 1]; // Last param is the flag
-    const fetchParams = params.slice(0, -1); // All params except flag
+    const updateFlag = params[params.length - 1];
+    const fetchParams = params.slice(0, -1);
     
     const cached = await LocalStorageService.getData(cacheKey);
     const hasCachedData = !!cached;
@@ -1447,7 +1526,6 @@ const loadDataWithCache = async (cacheKey, fetchFunction, ...params) => {
     console.log(`   💾 Cache exists: ${hasCachedData}`);
     console.log(`   🚩 Flag: ${updateFlag}`);
     
-    // Convert flag to boolean
     let booleanFlag = null;
     if (updateFlag === true || updateFlag === 'true' || updateFlag === 1 || updateFlag === '1') {
       booleanFlag = true;
@@ -1455,7 +1533,6 @@ const loadDataWithCache = async (cacheKey, fetchFunction, ...params) => {
       booleanFlag = false;
     }
     
-    // Decision logic
     let shouldFetchFresh;
     
     if (!hasCachedData) {
@@ -1479,17 +1556,30 @@ const loadDataWithCache = async (cacheKey, fetchFunction, ...params) => {
       if (result.success && result.data) {
         await LocalStorageService.storeData(cacheKey, result.data);
         
-        // Mark as updated (false) in local flags
-        const flagName = Object.keys(UpdateStatusService.UPDATE_FLAG_TO_CACHE_KEY).find(
-          key => UpdateStatusService.UPDATE_FLAG_TO_CACHE_KEY[key] === cacheKey
-        );
-        if (flagName) {
-          await UpdateStatusService.markAsUpdated(flagName);
+        // ✅ FIX: wrap this in its own try/catch so a missing mapping or method
+        // can never crash the whole fetchConstituencyData flow. This code path
+        // was never actually reached for AC_MEDIA before (it always failed
+        // silently upstream), so any latent issue here only surfaces now.
+        try {
+          const flagMap = UpdateStatusService?.UPDATE_FLAG_TO_CACHE_KEY;
+          if (flagMap && typeof flagMap === 'object') {
+            const flagName = Object.keys(flagMap).find(
+              key => flagMap[key] === cacheKey
+            );
+            if (flagName && typeof UpdateStatusService.markAsUpdated === 'function') {
+              await UpdateStatusService.markAsUpdated(flagName);
+            } else if (flagName) {
+              console.log(`   ⚠️ markAsUpdated not available, skipping for ${flagName}`);
+            }
+          } else {
+            console.log(`   ⚠️ UPDATE_FLAG_TO_CACHE_KEY not available, skipping flag update for ${cacheKey}`);
+          }
+        } catch (flagError) {
+          console.log(`   ⚠️ Error marking ${cacheKey} as updated (non-fatal):`, flagError.message);
         }
         
         return result;
       } else {
-        // API failed but we have cache - use cache as fallback
         if (hasCachedData) {
           console.log(`   ⚠️ API failed, using cache as fallback`);
           return { success: true, data: cached };
@@ -1502,7 +1592,6 @@ const loadDataWithCache = async (cacheKey, fetchFunction, ...params) => {
     }
   } catch (error) {
     console.error(`   ❌ Error: ${error.message}`);
-    // On error, try to use cache if available
     const cached = await LocalStorageService.getData(cacheKey);
     if (cached) {
       console.log(`   ⚠️ Error occurred, using cache as fallback`);
@@ -1546,58 +1635,64 @@ const fetchAssemblyConstituencies = async (mobileNo, emailToUse) => {
   }
 };
 
-const fetchACMedia = async (memberIdentifier) => {
+const fetchACMedia = async (memberIdentifier, emailToUse) => {
   try {
     console.log('📸 Fetching AC media for member:', memberIdentifier);
     const baseUrl = await ConfigService.getBaseUrl();
-    
-    // Get current user info for email parameter
-    const currentUserInfo = await getCurrentUserRole();
-    const userEmailId = currentUserInfo.loggedin_email || '';
-    
-    // Build the endpoint with AC media_type
+
+    // ✅ FIX: use the already-resolved email passed in, instead of independently
+    // calling getCurrentUserRole() again — that call could return an empty
+    // loggedin_email on a fresh mount before app state is fully hydrated,
+    // which silently made the request fail with a blank user_email_id.
+    let userEmailId = emailToUse;
+    if (!userEmailId) {
+      const currentUserInfo = await getCurrentUserRole();
+      userEmailId = currentUserInfo.loggedin_email || '';
+    }
+
     const endpoint = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${encodeURIComponent(memberIdentifier)}&user_email_id=${encodeURIComponent(userEmailId)}&media_type=AC`;
-    
+
     console.log('🔍 Fetching AC media from:', endpoint);
 
-    // Use authGet which includes Authorization + x-app-key headers
     const result = await ApiService.authGet(endpoint);
 
-    console.log('📸 AC Media API Response:', result);
+    console.log('📸 AC Media API RAW Response:', JSON.stringify(result, null, 2));
 
-    if (result.success && result.data) {
-      // Handle different response structures
-      let items = [];
-      
-      if (Array.isArray(result.data)) {
-        items = result.data;
-      } else if (result.data.media_items) {
-        items = result.data.media_items;
-      } else if (result.data.items) {
-        items = result.data.items;
-      }
-
-      console.log('✅ AC Media items found:', items.length);
-      return {
-        success: true,
-        data: items,
-        error: null
-      };
-    } else {
-      console.log('⚠️ No AC media data found');
-      return {
-        success: true,
-        data: [],
-        error: null
-      };
+    if (!result || !result.success) {
+      console.log('⚠️ AC media fetch failed:', result);
+      return { success: false, data: [], error: result?.message || 'Failed to fetch AC media' };
     }
+
+    // ✅ Broadened normalization — matches backend's actual shape whatever it is
+    let items = [];
+    const responseData = result?.data;
+
+    if (Array.isArray(responseData)) {
+      items = responseData;
+    } else if (Array.isArray(responseData?.media_items)) {
+      items = responseData.media_items;
+    } else if (Array.isArray(responseData?.items)) {
+      items = responseData.items;
+    } else if (Array.isArray(responseData?.data)) {
+      items = responseData.data;
+    } else if (Array.isArray(responseData?.media)) {
+      items = responseData.media;
+    } else if (Array.isArray(result?.items)) {
+      items = result.items;
+    } else if (Array.isArray(result?.data?.result)) {
+      items = result.data.result;
+    }
+
+    console.log('✅ AC Media items found:', items.length);
+    if (items.length > 0) {
+      console.log('📸 First AC media item:', JSON.stringify(items[0], null, 2));
+    }
+
+    return { success: true, data: items, error: null };
+
   } catch (error) {
     console.error('❌ API Error (AC media):', error);
-    return { 
-      success: false, 
-      data: [],
-      error: error.message 
-    };
+    return { success: false, data: [], error: error.message };
   }
 };
 
@@ -3247,25 +3342,28 @@ const renderACMediaGallery = () => {
     );
   }
 
-  const showAddButton = isAdmin && acMediaData && (acMediaData.length === 0 || acMediaData.length >= 1);
+  // ✅ FIX: original condition `(acMediaData.length === 0 || acMediaData.length >= 1)`
+  // is always true for any non-negative length — it never actually restricted anything.
+  // Kept the same visible behavior (always show for admin) but written correctly.
+  const showAddButton = isAdmin && !!acMediaData;
+
+  // ✅ The resolved email to hand down to each AC media image loader
+  const emailForMedia = resolvedUserEmail || loggedInEmail || ownerEmail;
 
   return (
     <>
       <View style={styles.acMediaContainer}>
         <ScrollView 
-          ref={acMediaScrollViewRef} // ✅ Add ref
+          ref={acMediaScrollViewRef}
           horizontal 
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.acMediaScrollContent}
-          // ✅ Disable manual scrolling for non-admin users (optional - remove this line if you want users to scroll manually)
-          scrollEnabled={isAdmin || true} // Set to 'true' to allow manual scrolling, 'isAdmin' to restrict
-          // ✅ Handle manual scroll (pause auto-scroll temporarily)
+          scrollEnabled={isAdmin || true}
           onScrollBeginDrag={() => {
             if (!isAdmin && acMediaAutoScrollInterval.current) {
               clearInterval(acMediaAutoScrollInterval.current);
             }
           }}
-          // ✅ Resume auto-scroll after manual scroll ends
           onScrollEndDrag={() => {
             if (!isAdmin && acMediaData && acMediaData.length > 1) {
               setTimeout(() => {
@@ -3281,11 +3379,10 @@ const renderACMediaGallery = () => {
                     return nextIndex;
                   });
                 }, 3000);
-              }, 5000); // Resume after 5 seconds
+              }, 5000);
             }
           }}
         >
-          {/* Render existing AC media items */}
           {acMediaData && Array.isArray(acMediaData) && acMediaData.map((item, index) => {
             if (!item || !item.media_file) {
               return null;
@@ -3297,6 +3394,7 @@ const renderACMediaGallery = () => {
                 item={item}
                 index={index}
                 memberId={regdMobileNo}
+                userEmail={emailForMedia} // ✅ FIX: pass the resolved email down
                 isAdmin={isAdmin}
                 onEdit={handleACEdit}
                 onDelete={handleACDelete}
@@ -3304,7 +3402,6 @@ const renderACMediaGallery = () => {
             );
           })}
 
-          {/* Add New Button - Show if admin AND (0 OR 2+ banners) */}
           {showAddButton && (
             <TouchableOpacity
               style={styles.acMediaAddButton}
@@ -3321,7 +3418,6 @@ const renderACMediaGallery = () => {
           )}
         </ScrollView>
 
-        {/* ✅ Optional: Add pagination dots for non-admin users */}
         {!isAdmin && acMediaData && acMediaData.length > 1 && (
           <View style={styles.paginationDots}>
             {acMediaData.map((_, index) => (
@@ -3337,7 +3433,6 @@ const renderACMediaGallery = () => {
         )}
       </View>
 
-      {/* Edit Modal for existing AC media */}
       {isAdmin && (
         <EditACMediaModal
           visible={editACModalVisible}
@@ -3350,7 +3445,6 @@ const renderACMediaGallery = () => {
         />
       )}
 
-      {/* Add Modal for new AC media */}
       {isAdmin && (
         <AddACMediaModal
           visible={addACModalVisible}
@@ -3362,7 +3456,7 @@ const renderACMediaGallery = () => {
   );
 };
 
- const renderInfoCards = () => {
+const renderInfoCards = () => {
   // If no constituency data, show empty state
   if (!constituencyData || !constituencyData.const_name) {
     return (
@@ -3379,12 +3473,6 @@ const renderACMediaGallery = () => {
       </View>
     );
   }
-
-  // Existing code for when data exists...
-  const memberImageUrl = constituencyData?.member_image;
-  const shouldShowImage = memberImageUrl && 
-                          memberImageUrl !== 'none' && 
-                          memberImageUrl !== 'placeholder';
 
   return (
     <>
@@ -3415,48 +3503,52 @@ const renderACMediaGallery = () => {
         </View>
 
         <View style={styles.infoCard}>
-{/* Member Image with Edit Button Container */}
-<View style={styles.memberImageContainer}>
-  {shouldShowImage ? (
-    <>
-      <Image
-        source={{ uri: memberImageUrl }}
-        style={styles.infoCardMemberImage}
-        onError={(error) => {
-          ConstituencyLoggingService.constError('Member image load failed in card', error);
-        }}
-      />
-      {/* ✅ EDIT BUTTON - Show when image exists */}
-
-      {isAdmin && (
-        <TouchableOpacity 
-          style={styles.memberImageEditButton}
-          onPress={() => setEditMemberImageModalVisible(true)}
-          activeOpacity={0.7}
-        >
-          <Icon name="edit" size={12} color="#fff" />
-        </TouchableOpacity>
-      )}
-    </>
-  ) : (
-    <>
-      {/* ✅ CIRCLE PLACEHOLDER - Same style as image but with icon inside */}
-      <View style={styles.infoCardMemberImage}>
-        <Icon name="person" size={24} color="#9b59b6" />
-      </View>
-      {/* ✅ EDIT BUTTON - Show when NO image exists */}
-      {isAdmin && (
-        <TouchableOpacity 
-          style={styles.memberImageEditButton}
-          onPress={() => setEditMemberImageModalVisible(true)}
-          activeOpacity={0.7}
-        >
-          <Icon name="edit" size={12} color="#fff" />
-        </TouchableOpacity>
-      )}
-    </>
-  )}
-</View>
+          {/* Member Image with Edit Button Container */}
+          {/* ✅ FIX: render the authenticated data-URI (memberImageDisplayUri), never the raw
+              constituencyData.member_image field/URL — that endpoint requires auth headers
+              which a plain <Image uri=...> source can't send. */}
+          <View style={styles.memberImageContainer}>
+            {memberImageDisplayLoading ? (
+              <View style={styles.infoCardMemberImage}>
+                <ActivityIndicator size="small" color="#e16e2b" />
+              </View>
+            ) : memberImageDisplayUri ? (
+              <>
+                <Image
+                  source={{ uri: memberImageDisplayUri }}
+                  style={styles.infoCardMemberImage}
+                  onError={(error) => {
+                    ConstituencyLoggingService.constError('Member image load failed in card', error);
+                  }}
+                />
+                {isAdmin && (
+                  <TouchableOpacity 
+                    style={styles.memberImageEditButton}
+                    onPress={() => setEditMemberImageModalVisible(true)}
+                    activeOpacity={0.7}
+                  >
+                    <Icon name="edit" size={12} color="#fff" />
+                  </TouchableOpacity>
+                )}
+              </>
+            ) : (
+              <>
+                {/* CIRCLE PLACEHOLDER - Same style as image but with icon inside */}
+                <View style={styles.infoCardMemberImage}>
+                  <Icon name="person" size={24} color="#9b59b6" />
+                </View>
+                {isAdmin && (
+                  <TouchableOpacity 
+                    style={styles.memberImageEditButton}
+                    onPress={() => setEditMemberImageModalVisible(true)}
+                    activeOpacity={0.7}
+                  >
+                    <Icon name="edit" size={12} color="#fff" />
+                  </TouchableOpacity>
+                )}
+              </>
+            )}
+          </View>
           
           <TranslatableText style={styles.infoLabel}>Current MP</TranslatableText>
           <Text style={styles.infoValue} numberOfLines={3}>
@@ -4794,6 +4886,82 @@ const renderACMediaGallery = () => {
       ]
     );
   };
+  // ✅ Fetch member image as authenticated blob
+const fetchMemberImageAsset = async (mobileNo, emailToUse) => {
+  try {
+    const baseUrl = await ConfigService.getBaseUrl();
+    const url = `${baseUrl}/api/constituencyprofile/image/?leader_regd_mobile_no=${mobileNo}&user_email_id=${encodeURIComponent(emailToUse)}`;
+
+    console.log('🔍 Fetching member image asset from:', url);
+
+    const appKey = await EncryptedStorage.getItem('APP_KEY');
+    const accessToken = await EncryptedStorage.getItem('accessToken');
+
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        'x-app-key': appKey || '',
+        'Authorization': `Bearer ${accessToken || ''}`,
+        'ngrok-skip-browser-warning': 'true',
+        'Accept': 'image/*',
+      },
+    });
+
+    console.log('📥 Member image asset fetch status:', response.status);
+
+    if (!response.ok) {
+      // ✅ Not a hard error — just means no image uploaded yet (or a stale/missing ref).
+      // Don't throw, or every profile refresh without a photo logs an error and
+      // memberImageDisplayUri never gets cleared properly.
+      console.log(`ℹ️ Member image asset not available (status ${response.status})`);
+      return null;
+    }
+
+    const blob = await response.blob();
+
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.onerror = (error) => reject(error);
+      reader.readAsDataURL(blob);
+    });
+
+  } catch (error) {
+    console.error('❌ Error fetching member image asset:', error);
+    return null;
+  }
+};
+
+// ✅ Load and set member image display URI
+const loadMemberImageDisplay = async (mobileNo) => {
+  try {
+    setMemberImageDisplayLoading(true);
+
+    let emailToUse = loggedInEmail || ownerEmail;
+    if (!emailToUse) {
+      try {
+        const appOwnerInfoStr = await EncryptedStorage.getItem('AppOwnerInfo');
+        if (appOwnerInfoStr) {
+          const appOwnerInfo = JSON.parse(appOwnerInfoStr);
+          emailToUse = appOwnerInfo.email || appOwnerInfo.user_email || appOwnerInfo.emailId || '';
+        }
+      } catch (error) {
+        console.error('Error getting email from AppOwnerInfo', error);
+      }
+    }
+    if (!emailToUse) {
+      emailToUse = 'sanjay.jaiswal@gmail.com';
+    }
+
+    const dataUri = await fetchMemberImageAsset(mobileNo, emailToUse);
+    setMemberImageDisplayUri(dataUri);
+  } catch (error) {
+    console.error('❌ Error loading member image display:', error);
+    setMemberImageDisplayUri(null);
+  } finally {
+    setMemberImageDisplayLoading(false);
+  }
+};
 
   // Handle Member Image Update
 const handleUpdateMemberImage = async (selectedImage) => {
@@ -4807,8 +4975,7 @@ const handleUpdateMemberImage = async (selectedImage) => {
 
     const baseUrl = await ConfigService.getBaseUrl();
     const apiUrl = `${baseUrl}/api/constituencyprofile/image`;
-    
-    // Get email
+
     let emailToUse = loggedInEmail || ownerEmail;
     if (!emailToUse) {
       try {
@@ -4828,12 +4995,10 @@ const handleUpdateMemberImage = async (selectedImage) => {
       fileName: selectedImage.fileName
     });
 
-    // Create FormData
     const formData = new FormData();
     formData.append('leader_regd_mobile_no', regdMobileNo);
     formData.append('user_email_id', emailToUse || 'sanjay.jaiswal@gmail.com');
 
-    // Append the selected image file
     const fileUri = selectedImage.uri;
     const fileName = selectedImage.fileName || fileUri.split('/').pop();
     const fileType = selectedImage.type || 'image/jpeg';
@@ -4846,29 +5011,36 @@ const handleUpdateMemberImage = async (selectedImage) => {
 
     console.log('📤 Sending PUT request to:', apiUrl);
 
-    // Use authPut with multipart/form-data
     const result = await ApiService.authPut(apiUrl, formData, {}, true);
 
     console.log('📥 PUT Response:', result);
 
     if (result.success) {
+      // ✅ FIX: mark BOTH flags stale. The caching logic in fetchConstituencyData
+      // only refetches CONSTITUENCY_PROFILE when updatedCP (or now updatedCPImage) is true —
+      // marking only updatedCPImage previously left the old cached profile in place.
       await UpdateStatusService.markApiStale(regdMobileNo, 'updatedCPImage');
-      console.log('✅ Marked CONSTITUENCY_MEMBER_IMAGE cache as stale');
+      await UpdateStatusService.markApiStale(regdMobileNo, 'updatedCP');
+      console.log('✅ Marked CONSTITUENCY_PROFILE + MEMBER_IMAGE caches as stale');
+
+      // ✅ Show picked image immediately (optimistic, no network round-trip needed)
+      setMemberImageDisplayUri(selectedImage.uri);
+
       Alert.alert('✅ Success', 'Member image updated successfully', [
         {
           text: 'OK',
           onPress: async () => {
             setEditMemberImageModalVisible(false);
             setSelectedMemberImage(null);
-            
-            // Reload constituency data to get new image URL
+
+            // ✅ This now actually bypasses the stale cache and refetches the fresh profile
             await fetchConstituencyData(regdMobileNo);
-            
-            // Force re-render
+
+            // ✅ Re-pull the real authenticated image blob to replace the optimistic local URI
+            await loadMemberImageDisplay(regdMobileNo);
+
             setRefreshing(true);
-            setTimeout(() => {
-              setRefreshing(false);
-            }, 100);
+            setTimeout(() => setRefreshing(false), 100);
           }
         }
       ]);
@@ -5619,13 +5791,21 @@ const renderMemberImageEditModal = () => {
                 </View>
                 
                 <View style={styles.memberImagePreviewWrapper}>
-                  <Image 
-                    source={{ 
-                      uri: constituencyData?.member_image || 'https://via.placeholder.com/150'
-                    }} 
-                    style={styles.memberImagePreview}
-                    resizeMode="cover"
-                  />
+                  {/* ✅ FIX: use memberImageDisplayUri (authenticated data URI),
+                      never constituencyData?.member_image directly */}
+                  {memberImageDisplayLoading ? (
+                    <View style={[styles.memberImagePreview, { justifyContent: 'center', alignItems: 'center' }]}>
+                      <ActivityIndicator size="small" color="#9b59b6" />
+                    </View>
+                  ) : (
+                    <Image 
+                      source={{ 
+                        uri: memberImageDisplayUri || 'https://via.placeholder.com/150'
+                      }} 
+                      style={styles.memberImagePreview}
+                      resizeMode="cover"
+                    />
+                  )}
                   <View style={styles.memberImageActiveBadge}>
                     <Icon name="check-circle" size={14} color="#27ae60" />
                     <Text style={styles.memberImageBadgeText}>ACTIVE</Text>

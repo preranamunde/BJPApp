@@ -50,12 +50,63 @@ const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
 const [appointments, setAppointments] = useState([]);
 
 
-const statusOptions = [
-  { label: 'Open', value: 'Open' },
-  { label: 'In Progress', value: 'In Progress' },  // No space
-  { label: 'Resolved', value: 'Resolved' },
-  { label: 'Cancelled', value: 'Cancelled' }
-];
+// ---- STATUS HELPERS ----
+// Appointments: Open, In Progress, Rejected, Resolved, Cancelled
+// Grievance/Appeal/Complaint: Open, In-Progress, Rejected, Resolved, Closed
+const getStatusOptions = () => {
+  if (activeMainTab === 'APPOINTMENT') {
+    return [
+      { label: 'Open', value: 'Open' },
+      { label: 'In Progress', value: 'In Progress' },
+      { label: 'Resolved', value: 'Resolved' },
+      { label: 'Rejected', value: 'Rejected' },
+      { label: 'Cancelled', value: 'Cancelled' },
+    ];
+  }
+  return [
+    { label: 'Open', value: 'Open' },
+    { label: 'In Progress', value: 'In Progress' },
+    { label: 'Resolved', value: 'Resolved' },
+    { label: 'Rejected', value: 'Rejected' },
+    { label: 'Closed', value: 'Closed' },
+  ];
+};
+
+// ⚠️ Set to false if your backend expects "In Progress" (with space) for grievances too
+const GRIEVANCE_USES_HYPHEN_IN_PROGRESS = true;
+
+// Converts the UI label to the value the backend expects
+const toApiStatus = (status) => {
+  if (
+    activeMainTab !== 'APPOINTMENT' &&
+    GRIEVANCE_USES_HYPHEN_IN_PROGRESS &&
+    status === 'In Progress'
+  ) {
+    return 'In-Progress';
+  }
+  return status;
+};
+
+// "In-Progress", "in progress", "IN_PROGRESS" all become "inprogress"
+const normalizeStatus = (s) =>
+  (s || '').toString().toLowerCase().replace(/[\s\-_]/g, '');
+
+// Handles [ ... ] or { data: [ ... ] } or { appointments: [ ... ] } etc.
+const extractRecords = (responseData) => {
+  if (Array.isArray(responseData)) return responseData;
+  if (responseData && typeof responseData === 'object') {
+    const arr = [
+      responseData.data,
+      responseData.results,
+      responseData.records,
+      responseData.appointments,
+      responseData.grievances,
+    ].find(Array.isArray);
+    if (arr) return arr;
+    if (responseData.regn_no || responseData._id) return [responseData];
+  }
+  return [];
+};
 
 // Add this function to check user role
 const checkUserRole = async () => {
@@ -171,7 +222,12 @@ const getCorrectUserEmail = async () => {
     return null;
   }
 };
-
+const normalizeRequestType = (type) => {
+  if (!type) return '';
+  const t = type.toString().trim().toLowerCase();
+  if (t === 'complaint' || t === 'complaints') return 'complaints';
+  return t; // 'appeal', 'grievance', 'appointment' already fine
+};
 // Updated getUserInfo function
 // Enhanced getUserInfo with extensive debugging
 const getUserInfo = async () => {
@@ -470,11 +526,18 @@ const debugUserInfo = async () => {
   }, [route?.params]);
 
 useEffect(() => {
-  if (['APPEAL', 'GRIEVANCE', 'COMPLAINTS', 'APPOINTMENT'].includes(activeMainTab) && 
-      isUserLoggedIn && (activeSubTab === 'PREVIEW' || activeSubTab === 'LIST')) {
-    loadSubmittedData(); // This now handles both appointments and grievances
+  if (
+    ['APPEAL', 'GRIEVANCE', 'COMPLAINTS', 'APPOINTMENT'].includes(activeMainTab) &&
+    isUserLoggedIn &&
+    (activeSubTab === 'PREVIEW' || activeSubTab === 'LIST')
+  ) {
+    if (userRole === 'admin') {
+      loadDataByStatus(selectedStatus);
+    } else {
+      loadSubmittedData();
+    }
   }
-}, [activeMainTab, activeSubTab, isUserLoggedIn]);
+}, [activeMainTab, activeSubTab, isUserLoggedIn, userRole]);
 
   const [formDataByTab, setFormDataByTab] = useState({
     APPEAL: {
@@ -541,16 +604,16 @@ const subTabs = getSubTabs();
 
 const handleMainTabClick = (tab) => {
   setActiveMainTab(tab);
-  
+  setSelectedStatus('Open');
+  setIsStatusDropdownOpen(false);
+  setSubmittedData([]);
+
   if (!isUserLoggedIn) {
     setActiveSubTab('ADD');
+  } else if (userRole === 'admin') {
+    setActiveSubTab('LIST');
   } else {
-    // Set default sub-tab based on user role
-    if (userRole === 'admin') {
-      setActiveSubTab('LIST');
-    } else {
-      setActiveSubTab('ADD');
-    }
+    setActiveSubTab('ADD');
   }
 };
 
@@ -719,6 +782,22 @@ const handleSubTabClick = (subTab) => {
         return activeMainTab;
     }
   };
+    // Lowercase version used ONLY for API request_type query params/body
+  // (backend stores/matches lowercase: 'appeal', 'grievance', 'complaints')
+  const getApiRequestType = () => {
+  switch (activeMainTab) {
+    case 'APPEAL':
+      return 'appeal';
+    case 'GRIEVANCE':
+      return 'grievance';
+    case 'COMPLAINTS':
+      return 'complaint';   // ✅ singular, matches backend
+    case 'APPOINTMENT':
+      return 'appointment';
+    default:
+      return '';
+  }
+};
 
   const validateForm = () => {
     const currentFormData = getCurrentFormData();
@@ -921,7 +1000,7 @@ const handleSubTabClick = (subTab) => {
 const loadSubmittedData = async () => {
   try {
     setIsLoadingData(true);
-    console.log('Starting loadSubmittedDsata with GET method...');
+    console.log('Starting loadSubmittedData with GET method...');
 
     const currentUserInfo = await getUserInfo();
 
@@ -934,35 +1013,26 @@ const loadSubmittedData = async () => {
     const cleanMobile = currentUserInfo.leaderMobile.toString().trim();
     const cleanEmail = currentUserInfo.userEmail.trim().toLowerCase();
 
-    // Validate email format
     if (!validateEmail(cleanEmail)) {
       Alert.alert('Invalid Email', 'Your email format is invalid. Please logout and login again.');
       setSubmittedData([]);
       return;
     }
 
-    const headers = await getAuthHeaders(getRequestType());
+      const headers = await getAuthHeaders(getRequestType());
     const baseUrl = await ConfigService.getBaseUrl();
-    const requestType = getRequestType();
-    
+    const requestType = getApiRequestType();
+
     let apiUrl;
-    
-    // 🔥 FIX: Route to correct endpoint based on activeMainTab
+
     if (activeMainTab === 'APPOINTMENT') {
-      // Use appointments endpoint for appointments
       apiUrl = `${baseUrl}/api/appointments/?request_type=APPOINTMENT&leader_regd_mobile_no=${encodeURIComponent(cleanMobile)}&user_email_id=${encodeURIComponent(cleanEmail)}`;
     } else {
-      // Use grievances endpoint for APPEAL, GRIEVANCE, COMPLAINTS
       apiUrl = `${baseUrl}/api/grievances/?request_type=${encodeURIComponent(requestType)}&leader_regd_mobile_no=${encodeURIComponent(cleanMobile)}&user_email_id=${encodeURIComponent(cleanEmail)}`;
     }
 
     console.log('API URL with query params:', apiUrl);
     console.log('Request Type being sent:', requestType);
-    console.log('Request params:', {
-      request_type: activeMainTab === 'APPOINTMENT' ? 'APPOINTMENT' : requestType,
-      leader_regd_mobile_no: cleanMobile,
-      user_email_id: cleanEmail
-    });
 
     const response = await fetch(apiUrl, {
       method: 'GET',
@@ -978,12 +1048,35 @@ const loadSubmittedData = async () => {
     if (response.ok) {
       const responseText = await response.text();
       console.log('Success - Raw response:', responseText);
-      
+
       try {
-        const responseData = JSON.parse(responseText);
+               const responseData = JSON.parse(responseText);
         const dataArray = Array.isArray(responseData) ? responseData : [responseData];
-        const validData = dataArray.filter(item => item && typeof item === 'object');
-        
+        let validData = dataArray.filter(item => item && typeof item === 'object');
+
+        // 🔥 CLIENT-SIDE SAFETY FILTER — keeps only records matching the active tab
+        // (needed because backend doesn't filter by request_type reliably,
+        // and stored request_type casing is inconsistent)
+        if (activeMainTab !== 'APPOINTMENT') {
+          const expectedType = activeMainTab === 'COMPLAINTS' ? 'complaints' : activeMainTab.toLowerCase();
+
+          // 🔍 TEMP DEBUG — remove once diagnosed
+          console.log('=== TAB FILTER DEBUG ===');
+          console.log('Active Tab:', activeMainTab);
+          console.log('Expected Type:', expectedType);
+          console.log('RAW request_type values:', validData.map(i => ({
+            regn: i.regn_no || i.id,
+            raw_request_type: i.request_type,
+            normalized: normalizeRequestType(i.request_type)
+          })));
+
+          validData = validData.filter(
+            item => normalizeRequestType(item.request_type) === expectedType
+          );
+
+          console.log('Count AFTER filter:', validData.length);
+        }
+
         setSubmittedData(validData);
 
         if (validData.length === 0) {
@@ -1003,13 +1096,8 @@ const loadSubmittedData = async () => {
         status: response.status,
         statusText: response.statusText,
         errorText: errorText,
-        requestParams: {
-          request_type: activeMainTab === 'APPOINTMENT' ? 'APPOINTMENT' : requestType,
-          mobile: cleanMobile,
-          email: cleanEmail
-        }
       });
-      
+
       let errorMessage = 'Failed to load data.';
       try {
         const errorData = JSON.parse(errorText);
@@ -1283,12 +1371,12 @@ const loadAppointmentsSimple = async () => {
 const loadDataByStatus = async (status = selectedStatus) => {
   try {
     setIsLoadingData(true);
-    console.log('Loading data by status with GET method:', status);
+    console.log('Loading data by status:', status, 'tab:', activeMainTab);
 
     const currentUserInfo = await getUserInfo();
 
-    if (!currentUserInfo.leaderMobile || !currentUserInfo.userEmail) {
-      Alert.alert('Missing Information', 'Unable to load data.');
+    if (!currentUserInfo?.leaderMobile || !currentUserInfo?.userEmail) {
+      Alert.alert('Missing Information', 'Unable to load data. User information not found.');
       setSubmittedData([]);
       return;
     }
@@ -1296,7 +1384,6 @@ const loadDataByStatus = async (status = selectedStatus) => {
     const cleanMobile = currentUserInfo.leaderMobile.toString().trim();
     const cleanEmail = currentUserInfo.userEmail.trim().toLowerCase();
 
-    // Validate email format
     if (!validateEmail(cleanEmail)) {
       Alert.alert('Invalid Email', 'Your email format is invalid.');
       setSubmittedData([]);
@@ -1304,100 +1391,135 @@ const loadDataByStatus = async (status = selectedStatus) => {
     }
 
     const baseUrl = await ConfigService.getBaseUrl();
-    let apiUrl;
+    const isAppointment = activeMainTab === 'APPOINTMENT';
+    const apiStatus = toApiStatus(status);
 
-    // 🔥 FIX: Route to correct status endpoint based on activeMainTab
-    if (activeMainTab === 'APPOINTMENT') {
-      // GET method for appointments status filter
-      apiUrl = `${baseUrl}/api/appointments/status?request_type=APPOINTMENT&leader_regd_mobile_no=${encodeURIComponent(cleanMobile)}&user_email_id=${encodeURIComponent(cleanEmail)}&status=${encodeURIComponent(status)}`;
+    // ✅ Same endpoints as Postman
+    let apiUrl;
+    if (isAppointment) {
+      // Postman: "Get All Appointments by Status"
+      apiUrl =
+        `${baseUrl}/api/appointments/status/` +
+        `?leader_regd_mobile_no=${encodeURIComponent(cleanMobile)}` +
+        `&user_email_id=${encodeURIComponent(cleanEmail)}` +
+        `&status=${encodeURIComponent(apiStatus)}`;
     } else {
-      // GET method for grievances status filter
-      const requestType = getRequestType();
-      apiUrl = `${baseUrl}/api/grievances/status?request_type=${encodeURIComponent(requestType)}&leader_regd_mobile_no=${encodeURIComponent(cleanMobile)}&user_email_id=${encodeURIComponent(cleanEmail)}&status=${encodeURIComponent(status)}`;
+      // Postman: "Get All AppGievComp Data by Request Type and Status"
+      const requestType = getApiRequestType(); // appeal | grievance | complaint
+      apiUrl =
+        `${baseUrl}/api/grievances/status/` +
+        `?leader_regd_mobile_no=${encodeURIComponent(cleanMobile)}` +
+        `&user_email_id=${encodeURIComponent(cleanEmail)}` +
+        `&request_type=${encodeURIComponent(requestType)}` +
+        `&status=${encodeURIComponent(apiStatus)}`;
     }
 
     console.log('Status filter API URL:', apiUrl);
 
-    const headers = await getAuthHeaders(activeMainTab === 'APPOINTMENT' ? 'APPOINTMENT' : getRequestType());
+    const headers = await getAuthHeaders(isAppointment ? 'APPOINTMENT' : getRequestType());
 
     const response = await fetch(apiUrl, {
       method: 'GET',
       headers: {
         ...headers,
-        'Accept': 'application/json',
+        Accept: 'application/json',
         'Content-Type': 'application/json',
       },
     });
 
     console.log('Status filter response status:', response.status);
+    const responseText = await response.text();
+    console.log('Status filter raw response:', responseText);
 
     if (response.ok) {
-      const responseText = await response.text();
-      console.log('Status filter success response:', responseText);
-      
       try {
-        const responseData = JSON.parse(responseText);
-        const dataArray = Array.isArray(responseData) ? responseData : [responseData];
-        const validData = dataArray.filter(item => item && typeof item === 'object');
-        
+        const responseData = responseText ? JSON.parse(responseText) : [];
+        let validData = extractRecords(responseData).filter(
+          (item) => item && typeof item === 'object'
+        );
+
+        // Safety filter: keep only records of the active tab type
+        if (!isAppointment) {
+          const expectedType =
+            activeMainTab === 'COMPLAINTS' ? 'complaints' : activeMainTab.toLowerCase();
+          validData = validData.filter(
+            (item) => normalizeRequestType(item.request_type) === expectedType
+          );
+        }
+
+        // Safety filter: keep only records matching the selected status
+        const wanted = normalizeStatus(apiStatus);
+        validData = validData.filter(
+          (item) => !item.status || normalizeStatus(item.status) === wanted
+        );
+
         setSubmittedData(validData);
-        
+
         if (validData.length === 0) {
-          Alert.alert('No Data', `No ${getRequestType().toLowerCase()}s found with status: ${status}`);
+          Alert.alert('No Data', `No ${getRequestType().toLowerCase()} found with status: ${status}`);
         } else {
-          console.log(`Successfully loaded ${validData.length} records with status: ${status}`);
+          console.log(`Loaded ${validData.length} record(s) with status: ${status}`);
         }
       } catch (parseError) {
         console.error('JSON parsing error:', parseError);
         Alert.alert('Data Error', 'Invalid response format from server.');
         setSubmittedData([]);
       }
-
     } else {
-      const errorText = await response.text();
-      console.error('Status filter API error:', errorText);
-      
+      console.error('Status filter API error:', response.status, responseText);
+
       let errorMessage = 'Failed to load data by status.';
       try {
-        const errorData = JSON.parse(errorText);
+        const errorData = JSON.parse(responseText);
         errorMessage = errorData.message || errorData.error || errorMessage;
       } catch (e) {
-        errorMessage = errorText || errorMessage;
+        errorMessage = responseText || errorMessage;
       }
 
       Alert.alert('Load Failed', `Status: ${response.status}\n${errorMessage}`);
       setSubmittedData([]);
     }
-
   } catch (error) {
     console.error('Error in loadDataByStatus:', error);
-    Alert.alert('Network Error', 'Failed to connect to server.');
+    Alert.alert('Network Error', `Failed to connect to server: ${error.message}`);
     setSubmittedData([]);
   } finally {
     setIsLoadingData(false);
   }
 };
 
-
 const handleStatusFilterSubmit = () => {
   console.log('Filtering by status:', selectedStatus);
   loadDataByStatus(selectedStatus);
 };
 
+// One refresh function for every Refresh button
+const refreshData = () => {
+  if (userRole === 'admin') {
+    loadDataByStatus(selectedStatus);
+  } else if (activeMainTab === 'APPOINTMENT') {
+    loadAppointments();
+  } else {
+    loadSubmittedData();
+  }
+};
+
 const renderAdminStatusFilter = () => {
+  const statusOptions = getStatusOptions();
+
   return (
     <View style={styles.adminFilterContainer}>
       <Text style={styles.filterLabel}>Filter by Status:</Text>
-      
+
       <View style={styles.dropdownContainer}>
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.dropdownButton}
           onPress={() => setIsStatusDropdownOpen(!isStatusDropdownOpen)}
         >
           <Text style={styles.dropdownButtonText}>{selectedStatus}</Text>
           <Text style={styles.dropdownArrow}>{isStatusDropdownOpen ? '▲' : '▼'}</Text>
         </TouchableOpacity>
-        
+
         {isStatusDropdownOpen && (
           <View style={styles.dropdownOptions}>
             {statusOptions.map((option, index) => (
@@ -1406,17 +1528,19 @@ const renderAdminStatusFilter = () => {
                 style={[
                   styles.dropdownOption,
                   selectedStatus === option.value && styles.selectedOption,
-                  index === statusOptions.length - 1 && styles.lastOption
+                  index === statusOptions.length - 1 && styles.lastOption,
                 ]}
                 onPress={() => {
                   setSelectedStatus(option.value);
                   setIsStatusDropdownOpen(false);
                 }}
               >
-                <Text style={[
-                  styles.dropdownOptionText,
-                  selectedStatus === option.value && styles.selectedOptionText
-                ]}>
+                <Text
+                  style={[
+                    styles.dropdownOptionText,
+                    selectedStatus === option.value && styles.selectedOptionText,
+                  ]}
+                >
                   {option.label}
                 </Text>
               </TouchableOpacity>
@@ -1424,8 +1548,8 @@ const renderAdminStatusFilter = () => {
           </View>
         )}
       </View>
-      
-      <TouchableOpacity 
+
+      <TouchableOpacity
         style={styles.filterSubmitButton}
         onPress={handleStatusFilterSubmit}
         disabled={isLoadingData}
@@ -1501,19 +1625,19 @@ const renderAdminStatusFilter = () => {
       
       if (['APPEAL', 'GRIEVANCE', 'COMPLAINTS'].includes(activeMainTab)) {
         let requestTypeValue;
-        switch (activeMainTab) {
-          case 'APPEAL':
-            requestTypeValue = 'Appeal';
-            break;
-          case 'GRIEVANCE':
-            requestTypeValue = 'Grievance';
-            break;
-          case 'COMPLAINTS':
-            requestTypeValue = 'Complaints';
-            break;
-          default:
-            requestTypeValue = activeMainTab;
-        }
+switch (activeMainTab) {
+  case 'APPEAL':
+    requestTypeValue = 'appeal';
+    break;
+  case 'GRIEVANCE':
+    requestTypeValue = 'grievance';
+    break;
+  case 'COMPLAINTS':
+    requestTypeValue = 'complaint';   // ✅ singular
+    break;
+  default:
+    requestTypeValue = activeMainTab.toLowerCase();
+}
 
         const grievanceData = {
           leader_regd_mobile_no: userInfo.leaderMobile,
@@ -2137,71 +2261,82 @@ const renderSubmittedDataList = () => {
 };
 // New function to render LIST view
 const renderListView = () => {
+  const filter = userRole === 'admin' ? renderAdminStatusFilter() : null;
+
   if (isLoadingData) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#FF6B35" />
-        <Text style={styles.loadingText}>Loading {getRequestType().toLowerCase()}s...</Text>
+      <View style={styles.dataContainer}>
+        {filter}
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#FF6B35" />
+          <Text style={styles.loadingText}>Loading {getRequestType().toLowerCase()}s...</Text>
+        </View>
       </View>
     );
   }
 
   if (submittedData.length === 0) {
     return (
-      <View style={styles.emptyContainer}>
-        <Text style={styles.emptyText}>No {getRequestType().toLowerCase()} found</Text>
-        <Text style={styles.emptySubText}>No submissions available for this category</Text>
-        <TouchableOpacity 
-          style={styles.addNewButton}
-          onPress={() => {
-            if (activeMainTab === 'APPOINTMENT') {
-              loadAppointments();
-            } else {
-              loadSubmittedData();
-            }
-          }}
-        >
-          <Text style={styles.addNewButtonText}>Refresh Data</Text>
-        </TouchableOpacity>
+      <View style={styles.dataContainer}>
+        {filter}
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyText}>No {getRequestType().toLowerCase()} found</Text>
+          <Text style={styles.emptySubText}>
+            {userRole === 'admin'
+              ? `No ${getRequestType().toLowerCase()}s found with status: ${selectedStatus}`
+              : 'No submissions available for this category'}
+          </Text>
+          <TouchableOpacity style={styles.addNewButton} onPress={refreshData}>
+            <Text style={styles.addNewButtonText}>Refresh Data</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     );
   }
 
-  // Show simplified list view - different from PREVIEW
   return (
     <View style={styles.dataContainer}>
+      {filter}
       <View style={styles.previewHeader}>
         <Text style={styles.previewTitle}>{activeMainTab} LIST</Text>
-        <Text style={styles.dataCount}>({submittedData.length} Total)</Text>
+        <Text style={styles.dataCount}>
+          ({submittedData.length} Total{userRole === 'admin' ? ` - ${selectedStatus}` : ''})
+        </Text>
       </View>
-      
-      <ScrollView 
+
+      <ScrollView
         style={styles.cardsContainer}
         showsVerticalScrollIndicator={false}
         nestedScrollEnabled={true}
       >
         {submittedData.map((item, index) => {
-          const regnNo = item.regn_no || item.registration_number || item.id || `${activeMainTab}${String(index + 1).padStart(4, '0')}`;
+          const regnNo =
+            item.regn_no ||
+            item.registration_number ||
+            item.id ||
+            `${activeMainTab}${String(index + 1).padStart(4, '0')}`;
           const applicantName = item.applicant_name || item.name || 'N/A';
           const status = item.status || 'pending';
           const mobile = item.applicant_mobile || item.mobile || 'N/A';
-          
+
           return (
-            <TouchableOpacity 
-              key={`list-${regnNo}-${index}`} 
+            <TouchableOpacity
+              key={`list-${regnNo}-${index}`}
               style={styles.listItemCard}
               onPress={() => showItemDetails(item)}
             >
               <View style={styles.listItemHeader}>
                 <Text style={styles.listRegnNo}>{regnNo}</Text>
-                <Text style={[
-                  styles.listStatus,
-                  status.toLowerCase() === 'approved' || status.toLowerCase() === 'completed' 
-                    ? styles.statusApproved
-                    : status.toLowerCase() === 'rejected' 
-                      ? styles.statusRejected 
-                      : styles.statusPending
-                ]}>
+                <Text
+                  style={[
+                    styles.listStatus,
+                    status.toLowerCase() === 'approved' || status.toLowerCase() === 'completed'
+                      ? styles.statusApproved
+                      : status.toLowerCase() === 'rejected'
+                        ? styles.statusRejected
+                        : styles.statusPending,
+                  ]}
+                >
                   {status.toUpperCase()}
                 </Text>
               </View>
@@ -2230,8 +2365,8 @@ const showItemDetails = (item) => {
       requestType = 'Appeal';
     } else if (activeMainTab === 'GRIEVANCE') {
       requestType = 'Grievance';  
-    } else if (activeMainTab === 'COMPLAINTS') {
-      requestType = 'Complaints';
+    } else if (activeMainTab === 'COMPLAINT') {
+      requestType = 'Complaint';
     } else if (activeMainTab === 'APPOINTMENT') {
       requestType = 'APPOINTMENT';
     }

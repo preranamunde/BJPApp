@@ -19,7 +19,7 @@ import SamvadScreen from '../screens/SamvadScreen';
 import LoginScreen from '../screens/LoginScreen';
 import ViewProfileScreen from '../screens/ViewProfileScreen';
 import DeviceService from '../services/DeviceService';
-
+import NotificationScreen from '../screens/NotificationScreen';
 import HomeScreen from '../screens/HomeScreen';
 import DetailedFormScreen from '../screens/DetailedFormScreen';
 import ChangePasswordScreen from '../screens/ChangePasswordScreen';
@@ -28,6 +28,7 @@ import PartyUpdatesScreen from '../screens/PartyUpdatesScreen';
 import FeedbackScreen from '../screens/FeedbackScreen';
 import FeedbackDetailsScreen from '../screens/FeedbackDetailsScreen';
 import AppProfilerScreen from '../screens/AppProfilerScreen';
+import NewsHistoryScreen from '../screens/NewsHistoryScreen';
 
 const Stack = createStackNavigator();
 
@@ -99,6 +100,23 @@ const AppNavigator = () => {
       <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen}/>
       <Stack.Screen name="PartyUpdates" component={PartyUpdatesScreen}/>
       <Stack.Screen name="Feedback" component={FeedbackScreen}/>
+      <Stack.Screen
+  name="Notifications"
+  component={NotificationScreen}
+  options={{ title: 'Notifications', headerShown: true,
+            headerStyle: { backgroundColor: '#e16e2b' }, headerTintColor: '#fff' }}
+/>
+      {/* ✅ NewsHistoryScreen no longer renders its own header — it uses the
+          Stack Navigator's default header (back button + title) below,
+          matching every other screen in this stack. */}
+      <Stack.Screen
+        name="NewsHistory"
+        component={NewsHistoryScreen}
+        options={{
+          headerShown: true,
+          title: 'News History',
+        }}
+      />
       {/* ✅ ADD THIS - App Profiler Screen */}
 <Stack.Screen
   name="AppProfiler"

@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, TextInput, StyleSheet, ScrollView,
-  TouchableOpacity, Alert, ActivityIndicator
+  TouchableOpacity, Alert, ActivityIndicator,
+  KeyboardAvoidingView, Platform
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import EncryptedStorage from 'react-native-encrypted-storage';
@@ -10,36 +11,51 @@ import ConfigService from '../services/ConfigService';
 // Simple Dropdown Component - No Modal needed to avoid conflicts
 const CustomPicker = ({ selectedValue, onValueChange, options, style }) => {
   const [isOpen, setIsOpen] = useState(false);
-  
+
   return (
     <View style={style}>
-      <TouchableOpacity 
+      <TouchableOpacity
         style={styles.pickerButton}
         onPress={() => setIsOpen(!isOpen)}
       >
         <Text style={styles.pickerButtonText}>{selectedValue}</Text>
         <Text style={[styles.pickerArrow, isOpen && styles.pickerArrowOpen]}>▼</Text>
       </TouchableOpacity>
-      
+
       {isOpen && (
+        // FIX: dropdownContainer now clips its content (overflow: 'hidden')
+        // and the options are rendered inside a ScrollView with a matching
+        // maxHeight, so when the list of options is taller than the
+        // container (e.g. 5 statuses), it scrolls internally instead of the
+        // last item ("Rejected") spilling out below the rounded border.
         <View style={styles.dropdownContainer}>
-          {options.map((option, index) => (
-            <TouchableOpacity
-              key={`${option}-${index}`}
-              style={styles.dropdownOption}
-              onPress={() => {
-                onValueChange(option);
-                setIsOpen(false);
-              }}
-            >
-              <Text style={[
-                styles.dropdownOptionText,
-                selectedValue === option && styles.selectedDropdownText
-              ]}>
-                {option}
-              </Text>
-            </TouchableOpacity>
-          ))}
+          <ScrollView
+            style={styles.dropdownScroll}
+            nestedScrollEnabled={true}
+            showsVerticalScrollIndicator={true}
+            keyboardShouldPersistTaps="handled"
+          >
+            {options.map((option, index) => (
+              <TouchableOpacity
+                key={`${option}-${index}`}
+                style={[
+                  styles.dropdownOption,
+                  index === options.length - 1 && styles.dropdownOptionLast,
+                ]}
+                onPress={() => {
+                  onValueChange(option);
+                  setIsOpen(false);
+                }}
+              >
+                <Text style={[
+                  styles.dropdownOptionText,
+                  selectedValue === option && styles.selectedDropdownText
+                ]}>
+                  {option}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
         </View>
       )}
     </View>
@@ -86,7 +102,7 @@ const DetailedFormScreen = ({ route, navigation }) => {
   const [requestStatus, setRequestStatus] = useState('Open');
   const [reviewComments, setReviewComments] = useState('');
   const [updatedBy, setUpdatedBy] = useState('');
-  
+
   // Default status options as fallback - ensure it's always an array
   const defaultStatusOptions = ['Open', 'In Progress', 'Resolved', 'Cancelled', 'Rejected'];
   const [availableStatuses, setAvailableStatuses] = useState(defaultStatusOptions);
@@ -109,12 +125,12 @@ const DetailedFormScreen = ({ route, navigation }) => {
     const fetchDetails = async () => {
       try {
         setLoading(true);
-        
+
         // Check user role first
         await checkUserRole();
-        
+
         const currentRequestType = requestType || type || 'Grievance';
-        
+
         console.log('Fetching details for:', {
           regnNo,
           userEmail,
@@ -124,7 +140,7 @@ const DetailedFormScreen = ({ route, navigation }) => {
 
         const headers = await getAuthHeaders(currentRequestType);
         const baseUrl = await ConfigService.getBaseUrl();
-        
+
         // FIXED: Use the correct endpoint structure from Postman
         let apiEndpoint;
         if (currentRequestType === 'APPOINTMENT') {
@@ -133,56 +149,56 @@ const DetailedFormScreen = ({ route, navigation }) => {
           // For Appeal, Grievance, Complaints - all use grievances endpoint
           apiEndpoint = '/api/grievances/search';
         }
-        
+
         // FIXED: Use the exact query parameter format from Postman
         const encodedMobile = encodeURIComponent(leaderMobile);
         const encodedEmail = encodeURIComponent(userEmail);
         const encodedRegnNo = encodeURIComponent(regnNo);
-        
+
         const url = `${baseUrl}${apiEndpoint}?leader_regd_mobile_no=${encodedMobile}&user_email_id=${encodedEmail}&regn_no=${encodedRegnNo}`;
-        
+
         console.log('API Call URL:', url);
         console.log('Headers:', headers);
-        
-        const response = await fetch(url, { 
-          method: 'GET', 
-          headers 
+
+        const response = await fetch(url, {
+          method: 'GET',
+          headers
         });
-        
+
         console.log('Response Status:', response.status);
-        
+
         if (!response.ok) {
           const errorText = await response.text();
           console.error('API Error Response:', errorText);
           throw new Error(`Failed to fetch details: ${response.status} - ${errorText}`);
         }
-        
+
         const responseData = await response.json();
         console.log('API Response Data:', responseData);
-        
+
         let itemData = null;
-        
+
         // Handle different possible response structures
         if (Array.isArray(responseData)) {
           // If response is directly an array
-          itemData = responseData.find(item => 
-            (item.regn_no && item.regn_no === regnNo) || 
+          itemData = responseData.find(item =>
+            (item.regn_no && item.regn_no === regnNo) ||
             (item.registration_number && item.registration_number === regnNo) ||
             (item.id && item.id.toString() === regnNo)
           );
-          
+
           // If not found by regn_no, try with the first item if there's only one
           if (!itemData && responseData.length === 1) {
             itemData = responseData[0];
           }
         } else if (responseData.data && Array.isArray(responseData.data)) {
           // If response has data array
-          itemData = responseData.data.find(item => 
-            (item.regn_no && item.regn_no === regnNo) || 
+          itemData = responseData.data.find(item =>
+            (item.regn_no && item.regn_no === regnNo) ||
             (item.registration_number && item.registration_number === regnNo) ||
             (item.id && item.id.toString() === regnNo)
           );
-          
+
           if (!itemData && responseData.data.length === 1) {
             itemData = responseData.data[0];
           }
@@ -191,25 +207,25 @@ const DetailedFormScreen = ({ route, navigation }) => {
           itemData = responseData;
         } else if (responseData.results && Array.isArray(responseData.results)) {
           // If response has results array
-          itemData = responseData.results.find(item => 
-            (item.regn_no && item.regn_no === regnNo) || 
+          itemData = responseData.results.find(item =>
+            (item.regn_no && item.regn_no === regnNo) ||
             (item.registration_number && item.registration_number === regnNo) ||
             (item.id && item.id.toString() === regnNo)
           );
-          
+
           if (!itemData && responseData.results.length === 1) {
             itemData = responseData.results[0];
           }
         }
-        
+
         if (itemData) {
           setData(itemData);
-          
+
           // Set form fields with existing data
           setRequestStatus(itemData.status || 'Open');
           setReviewComments(itemData.action_taken_comments || itemData.review_comments || '');
           setUpdatedBy(itemData.updated_by || '');
-          
+
           // If API provides available status options, use them
           if (Array.isArray(itemData.available_statuses) && itemData.available_statuses.length > 0) {
             setAvailableStatuses(itemData.available_statuses);
@@ -217,18 +233,18 @@ const DetailedFormScreen = ({ route, navigation }) => {
             setAvailableStatuses(itemData.status_options);
           }
           // Otherwise, keep the default status options
-          
+
           console.log('Item found and set:', itemData);
         } else {
           console.log('No matching item found for regn_no:', regnNo);
           console.log('Available items:', responseData);
           setData(null);
         }
-        
+
       } catch (err) {
         console.error('Error fetching details:', err);
         Alert.alert(
-          'Error', 
+          'Error',
           `Failed to load details: ${err.message}`,
           [{ text: 'OK', onPress: () => navigation.goBack() }]
         );
@@ -249,16 +265,16 @@ const handleSave = async () => {
     const currentRequestType = requestType || type || 'Grievance';
     const headers = await getAuthHeaders(currentRequestType);
     const baseUrl = await ConfigService.getBaseUrl();
-    
+
     let apiEndpoint;
     let requestBody;
     let url;
-    
+
     if (currentRequestType === 'APPOINTMENT') {
       // ✅ APPOINTMENT UPDATE: Send ALL data in request body (as per Postman)
       apiEndpoint = '/api/appointments/';
       url = `${baseUrl}${apiEndpoint}`;
-      
+
       requestBody = {
         leader_regd_mobile_no: leaderMobile,
         user_email_id: userEmail,
@@ -267,15 +283,15 @@ const handleSave = async () => {
         action_taken_comments: reviewComments,
         updated_by: updatedBy
       };
-      
+
       console.log('Appointment Update URL:', url);
       console.log('Appointment Update Body:', JSON.stringify(requestBody, null, 2));
-      
+
     } else {
       // ✅ GRIEVANCE UPDATE: FIXED - Send ALL data in body, no query params (as per Postman screenshots)
       apiEndpoint = '/api/grievances/';
       url = `${baseUrl}${apiEndpoint}`;
-      
+
       requestBody = {
         leader_regd_mobile_no: leaderMobile,
         user_email_id: userEmail,
@@ -284,7 +300,7 @@ const handleSave = async () => {
         action_taken_comments: reviewComments,
         updated_by: updatedBy
       };
-      
+
       console.log('Grievance Update URL:', url);
       console.log('Grievance Update Body:', JSON.stringify(requestBody, null, 2));
     }
@@ -341,27 +357,27 @@ const handleDelete = async () => {
 
             const headers = await getAuthHeaders(currentRequestType);
             const baseUrl = await ConfigService.getBaseUrl();
-            
+
             let url;
-            
+
             if (currentRequestType === 'APPOINTMENT') {
               // ✅ APPOINTMENT DELETE: Uses query params (as per Postman)
               const encodedMobile = encodeURIComponent(leaderMobile);
               const encodedEmail = encodeURIComponent(userEmail);
               const encodedRegnNo = encodeURIComponent(regnNo);
-              
+
               url = `${baseUrl}/api/appointments/?leader_regd_mobile_no=${encodedMobile}&user_email_id=${encodedEmail}&regn_no=${encodedRegnNo}`;
-              
+
               console.log('Appointment Delete URL:', url);
-              
+
             } else {
               // ✅ GRIEVANCE DELETE: FIXED - Uses query params (as per Postman screenshot)
               const encodedMobile = encodeURIComponent(leaderMobile);
               const encodedEmail = encodeURIComponent(userEmail);
               const encodedRegnNo = encodeURIComponent(regnNo);
-              
+
               url = `${baseUrl}/api/grievances/?leader_regd_mobile_no=${encodedMobile}&user_email_id=${encodedEmail}&regn_no=${encodedRegnNo}`;
-              
+
               console.log('Grievance Delete URL:', url);
             }
 
@@ -385,7 +401,7 @@ const handleDelete = async () => {
             Alert.alert('Success', `${currentRequestType} deleted successfully`, [
               { text: 'OK', onPress: () => navigation.goBack() },
             ]);
-            
+
           } catch (error) {
             console.error('Error deleting:', error);
             Alert.alert('Error', `Failed to delete: ${error.message}`);
@@ -417,7 +433,7 @@ const handleDelete = async () => {
         <Text style={styles.noDataSubText}>
           The item might have been deleted or the registration number is incorrect.
         </Text>
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.goBackButton}
           onPress={() => navigation.goBack()}
         >
@@ -428,7 +444,20 @@ const handleDelete = async () => {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
+    // FIX: KeyboardAvoidingView pushes the screen content up when the
+    // keyboard opens (instead of the keyboard just covering the input),
+    // and 'padding' vs 'height' is used per-platform since that's what
+    // each OS handles best inside a ScrollView.
+    <KeyboardAvoidingView
+      style={styles.keyboardAvoidingView}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 60 : 0}
+    >
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.contentContainer}
+        keyboardShouldPersistTaps="handled"
+      >
       {/* Header with Delete Icon */}
       <View style={styles.header}>
         <View style={styles.headerContent}>
@@ -438,7 +467,7 @@ const handleDelete = async () => {
             </Text>
             <Text style={styles.headerSubtitle}>Registration No: {data.regn_no || data.registration_number || data.id || regnNo}</Text>
           </View>
-          
+
           {/* DELETE ICON - Only show for admin users */}
           {userRole === 'admin' && (
             <TouchableOpacity
@@ -466,7 +495,7 @@ const handleDelete = async () => {
       <Field label="Pincode" value={data.pincode} />
       <Field label="District" value={data.district} />
       <Field label="State" value={data.state} />
-      
+
       {/* Show appropriate description field based on type */}
       {(requestType || type) === 'APPOINTMENT' ? (
         <>
@@ -479,7 +508,7 @@ const handleDelete = async () => {
 
       {/* Current Status Display */}
       <Field label="Current Status" value={data.status || 'Pending'} />
-      
+
       {/* Existing Comments Display */}
       {(data.action_taken_comments || data.review_comments) && (
         <Field label="Previous Comments" value={data.action_taken_comments || data.review_comments} multiline />
@@ -494,7 +523,7 @@ const handleDelete = async () => {
       {userRole === 'admin' && (
         <View style={styles.editableSection}>
           <Text style={styles.editableSectionTitle}>Update Status</Text>
-          
+
           <View style={styles.fieldContainer}>
             <Text style={styles.label}>Request Status</Text>
             <CustomPicker
@@ -557,7 +586,8 @@ const handleDelete = async () => {
           </TouchableOpacity>
         )}
       </View>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 };
 
@@ -571,12 +601,20 @@ const Field = ({ label, value, multiline = false }) => (
 );
 
 const styles = StyleSheet.create({
-  container: { 
-    flex: 1, 
-    backgroundColor: '#fef6f2' 
+  keyboardAvoidingView: {
+    flex: 1,
+    backgroundColor: '#fef6f2',
   },
-  contentContainer: { 
-    padding: 20 
+  container: {
+    flex: 1,
+    backgroundColor: '#fef6f2'
+  },
+  contentContainer: {
+    padding: 20,
+    // FIX: extra bottom padding so fields near the end (e.g. "Updated By",
+    // Save/Cancel buttons) can still scroll up above the keyboard instead
+    // of being stuck behind it once you reach the bottom of the content.
+    paddingBottom: 150,
   },
   centered: {
     flex: 1,
@@ -658,14 +696,14 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
   },
-  fieldContainer: { 
-    marginBottom: 15 
+  fieldContainer: {
+    marginBottom: 15
   },
-  label: { 
-    fontWeight: 'bold', 
-    fontSize: 15, 
-    color: '#333', 
-    marginBottom: 6 
+  label: {
+    fontWeight: 'bold',
+    fontSize: 15,
+    color: '#333',
+    marginBottom: 6
   },
   nonEditable: {
     fontSize: 16,
@@ -725,6 +763,8 @@ const styles = StyleSheet.create({
   pickerArrowOpen: {
     transform: [{ rotate: '180deg' }],
   },
+  // FIX: clip children so the dropdown's rounded corners are respected and
+  // nothing (like the last "Rejected" row) can render outside the box.
   dropdownContainer: {
     borderWidth: 1,
     borderColor: '#ccc',
@@ -733,13 +773,25 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 10,
     backgroundColor: '#fff',
     maxHeight: 200,
+    overflow: 'hidden',
     zIndex: 1000,
+  },
+  // FIX: the options list now lives in a ScrollView capped at the same
+  // maxHeight as the container, so when options overflow 200px they scroll
+  // internally instead of spilling out past the border.
+  dropdownScroll: {
+    maxHeight: 200,
   },
   dropdownOption: {
     paddingVertical: 12,
     paddingHorizontal: 15,
     borderBottomWidth: 1,
     borderBottomColor: '#f0f0f0',
+  },
+  // FIX: last option has no bottom border, so it sits flush with the
+  // container's rounded bottom corners instead of appearing to poke out.
+  dropdownOptionLast: {
+    borderBottomWidth: 0,
   },
   dropdownOptionText: {
     fontSize: 16,
@@ -791,8 +843,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flex: 1,
   },
-  disabledButton: { 
-    opacity: 0.6 
+  disabledButton: {
+    opacity: 0.6
   },
   cancelButtonText: {
     color: '#fff',

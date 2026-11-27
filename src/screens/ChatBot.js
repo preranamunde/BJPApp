@@ -34,8 +34,8 @@ const ChatBot = ({ navigation }) => {
       sender: 'bot',
       replies: [
         'Tell me about my Leader',
-        'Tell me about the Constituency',
-        'How to Join BJP',
+        'Tell me about the Achievements',
+        'How to Join BTSM',
         'Register an Appeal',
         'Book an Appointment',
         'Register a Grievance',
@@ -167,8 +167,8 @@ const ChatBot = ({ navigation }) => {
         sender: 'bot',
         replies: [
           'Tell me about my Leader',
-          'Tell me about the Constituency',
-          'How to Join BJP',
+          'Tell me about the Achievements',
+          'How to Join BTSM',
           'Register an Appeal',
           'Book an Appointment',
           'Register a Grievance',
@@ -276,91 +276,74 @@ const ChatBot = ({ navigation }) => {
   };
 
   const handleUserInput = (text) => {
-    if (!isMountedRef.current) return;
+  if (!isMountedRef.current) return;
 
-    const lowerText = text.trim().toLowerCase();
+  const lowerText = text.trim().toLowerCase();
 
-    // Add user message first with unique key
-    const newMessage = {
-      id: `user_${Date.now()}_${++messageIdCounter}`, // Guaranteed unique key
-      text: text,
-      sender: 'user',
-    };
-    setMessages((prev) => [...prev, newMessage]);
+  setMessages((prev) => [
+    ...prev,
+    { id: `user_${Date.now()}_${++messageIdCounter}`, text, sender: 'user' },
+  ]);
 
-    let navigateTo = null;
-    let response = '';
-    let params = {};
+  let navigateTo = null;
+  let response = '';
+  let params = {};
 
-    if (lowerText.includes('map') || lowerText.includes('address')) {
-      response = "Launching Google Map with the leader's address...";
-      setTimeout(() => {
-        Linking.openURL(
-          'https://www.google.co.in/maps/place/NutanTek+Solutions+LLP/@19.7291131,61.000837,4z/data=!3m1!4b1!4m6!3m5!1s0x390ce5db65f6af0f:0xb29ad5bc8aabd76a!8m2!3d21.0680074!4d82.7525294!16s%2Fg%2F11k6fbjb7n?hl=en&entry=ttu&g_ep=EgoyMDI1MDcxNi4wIKXMDSoASAFQAw%3D%3D'
-        );
-      }, 800);
-    } else if (lowerText.includes('leader')) {
-      response = 'Opening the Know Your Leader page...';
-      navigateTo = 'KnowYourLeader';
-    } else if (lowerText.includes('constituency')) {
-      response = 'Opening the About Constituency page...';
-      navigateTo = 'AboutConstituency';
-    } else if (lowerText.includes('bjp')) {
-      response = 'Opening the Join BJP page...';
-      navigateTo = 'VisitMyGov';
-    } else if (lowerText.includes('appeal')) {
-      response = 'Opening the Appeal Registration form...';
-      navigateTo = 'SamvadScreen';
-      params = { 
-        initialTab: 'APPEAL',
-        initialSubTab: 'ADD'
-      };
-    } else if (lowerText.includes('appointment')) {
-      response = 'Opening the Appointment Booking form...';
-      navigateTo = 'SamvadScreen';
-      params = { 
-        initialTab: 'APPOINTMENT',
-        initialSubTab: 'ADD'
-      };
-    } else if (lowerText.includes('grievance')) {
-      response = 'Opening the Grievance Registration form...';
-      navigateTo = 'SamvadScreen';
-      params = { 
-        initialTab: 'GRIEVANCE',
-        initialSubTab: 'ADD'
-      };
-    } else if (lowerText.includes('complaint')) {
-      response = 'Opening the Complaints Registration form...';
-      navigateTo = 'SamvadScreen';
-      params = { 
-        initialTab: 'COMPLAINTS',
-        initialSubTab: 'ADD'
-      };
-    } else if (lowerText.includes('exit')) {
-      response = 'Exiting LokSahayak and returning to Home...';
-      navigateTo = 'MainDrawer';
-    } else {
-      response = 'Sorry, I did not understand. Please select a valid option.';
+  if (lowerText.includes('map') || lowerText.includes('address')) {
+    response = "Launching Google Map with the leader's address...";
+    setTimeout(() => {
+      Linking.openURL(
+        'https://www.google.co.in/maps/place/NutanTek+Solutions+LLP/@19.7291131,61.000837,4z/data=!3m1!4b1!4m6!3m5!1s0x390ce5db65f6af0f:0xb29ad5bc8aabd76a!8m2!3d21.0680074!4d82.7525294!16s%2Fg%2F11k6fbjb7n?hl=en&entry=ttu&g_ep=EgoyMDI1MDcxNi4wIKXMDSoASAFQAw%3D%3D'
+      );
+    }, 800);
+  } else if (lowerText.includes('achievement') || lowerText.includes('constituency')) {
+    response = 'Opening the Achievements page...';
+    navigateTo = 'AboutConstituency';
+  } else if (lowerText.includes('btsm') || lowerText.includes('bjp')) {
+    response = 'Opening the Join BTSM page...';
+    navigateTo = 'VisitMyGov';
+  } else if (lowerText.includes('leader')) {
+    response = 'Opening the Know Your Leader page...';
+    navigateTo = 'KnowYourLeader';
+  } else if (lowerText.includes('appeal')) {
+    response = 'Opening the Appeal Registration form...';
+    navigateTo = 'SamvadScreen';
+    params = { initialTab: 'APPEAL', initialSubTab: 'ADD' };
+  } else if (lowerText.includes('appointment')) {
+    response = 'Opening the Appointment Booking form...';
+    navigateTo = 'SamvadScreen';
+    params = { initialTab: 'APPOINTMENT', initialSubTab: 'ADD' };
+  } else if (lowerText.includes('grievance')) {
+    response = 'Opening the Grievance Registration form...';
+    navigateTo = 'SamvadScreen';
+    params = { initialTab: 'GRIEVANCE', initialSubTab: 'ADD' };
+  } else if (lowerText.includes('complaint')) {
+    response = 'Opening the Complaints Registration form...';
+    navigateTo = 'SamvadScreen';
+    params = { initialTab: 'COMPLAINTS', initialSubTab: 'ADD' };
+  } else if (lowerText.includes('exit')) {
+    response = 'Exiting LokSahayak and returning to Home...';
+    navigateTo = 'MainDrawer';
+  } else {
+    response = 'Sorry, I did not understand. Please select a valid option.';
+  }
+
+  addBotMessage(response);
+
+  if (navigateTo) {
+    isNavigatingRef.current = true;
+
+    if (speechToTextService.getIsListening()) {
+      speechToTextService.stopListening();
     }
 
-    addBotMessage(response);
-
-    if (navigateTo) {
-      // Set navigation flag to prevent further speech processing
-      isNavigatingRef.current = true;
-      
-      // Stop any ongoing speech recognition before navigating
-      if (speechToTextService.getIsListening()) {
-        speechToTextService.stopListening();
+    setTimeout(() => {
+      if (isMountedRef.current) {
+        navigation.navigate(navigateTo, params);
       }
-      
-      setTimeout(() => {
-        if (isMountedRef.current) {
-          navigation.navigate(navigateTo, params);
-        }
-      }, 800);
-    }
-  };
+    }, 800);
+  }
+};
 
   const handleSend = () => {
     if (!input.trim() || !isMountedRef.current) return;

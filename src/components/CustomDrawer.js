@@ -8,6 +8,7 @@ import {
   Linking,
   Share,
   Alert,
+  DeviceEventEmitter,
 } from 'react-native';
 import { Image } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
@@ -89,6 +90,10 @@ class DrawerImageService {
   }
 }
 
+// ✅ Name of the Drawer screen that hosts your BottomTabNavigator
+// In DrawerNavigator.js this is the screen named 'Main'.
+const TABS_HOST_SCREEN = 'Main';
+
 const CustomDrawer = ({ navigation, handleLogout, handleEditProfile, handleMyProfile }) => {
   const [isLiteratureOpen, setIsLiteratureOpen] = useState(false);
   const [isUserLoggedIn, setIsUserLoggedIn] = useState(false);
@@ -115,6 +120,32 @@ const CustomDrawer = ({ navigation, handleLogout, handleEditProfile, handleMyPro
   // pollingIntervalRef.current — orphaning any interval created by an
   // earlier one of those timeouts.
   const hasSwitchedToBackgroundRef = useRef(false);
+
+  // ✅ Open the Media Corner bottom-tab on a specific sub-tab
+  // (Publications / Development Landscape). The tab name is delivered 3 ways so
+  // it works whether Media Corner is already open, not yet mounted, or just
+  // gaining focus.
+  const openMediaCornerTab = (tabName) => {
+    // 1) global fallback (read when Media Corner mounts or gains focus)
+    global.pendingMediaCornerTab = tabName;
+
+    // 2) live event (used when Media Corner is already mounted)
+    DeviceEventEmitter.emit('openMediaCornerTab', tabName);
+
+    try {
+      navigation.closeDrawer?.();
+    } catch (e) {
+      // ignore - drawer may already be closed
+    }
+
+    // 3) navigate, passing the tab as params too
+    const params = { initialTab: tabName, tabKey: Date.now() };
+    if (TABS_HOST_SCREEN) {
+      navigation.navigate(TABS_HOST_SCREEN, { screen: 'Media Corner', params });
+    } else {
+      navigation.navigate('Media Corner', params);
+    }
+  };
   
   // ✅ Load user data IMMEDIATELY on mount - TRIPLE LOAD for reliability
   useEffect(() => {
@@ -533,7 +564,7 @@ const CustomDrawer = ({ navigation, handleLogout, handleEditProfile, handleMyPro
   const handleReferUs = async () => {
     try {
       await Share.share({
-        message: 'Check out this amazing political app! Download it now: https://www.nutantek.com',
+        message: 'Connect with Dr. L.P. Sharma. Download App now:https://play.google.com/store/apps/details?id=com.yourapp',
         title: 'Share App',
       });
     } catch (error) {
@@ -550,7 +581,8 @@ const CustomDrawer = ({ navigation, handleLogout, handleEditProfile, handleMyPro
         { 
           text: 'Rate Now', 
           onPress: () => {
-            const playStoreUrl = 'https://play.google.com/store/apps/details?id=com.yourapp';
+            // TODO: replace with the real Play Store app link later
+            const playStoreUrl = 'https://play.google.com/';
             handleOpenURL(playStoreUrl);
           }
         },
@@ -620,7 +652,10 @@ const CustomDrawer = ({ navigation, handleLogout, handleEditProfile, handleMyPro
           <View style={styles.userNameContainer}>
             <Text style={styles.userName}>{userName}</Text>
             {isUserLoggedIn && userMobile && (
-              <Text style={styles.userMobile}>{userMobile}</Text>
+              <View style={styles.userMobileRow}>
+                <Icon name="call" size={16} color="#e16e2b" />
+                <Text style={styles.userMobile}>{userMobile}</Text>
+              </View>
             )}
           </View>
         </TouchableOpacity>
@@ -649,12 +684,14 @@ const CustomDrawer = ({ navigation, handleLogout, handleEditProfile, handleMyPro
           onPress={() => navigation.navigate('AboutConstituency')}
         >
           <Icon name="location-on" size={24} color="#e16e2b" />
-          <Text style={styles.drawerItemText}>About Constituency</Text>
+          <Text style={styles.drawerItemText}>Achievements</Text>
         </TouchableOpacity>
 
+        {/* ✅ Development Landscape → opens Media Corner on the
+            "Development Landscape" tab (media_type = DL) */}
         <TouchableOpacity
           style={styles.drawerItem}
-          onPress={() => navigation.navigate('DevelopmentLandscape')}
+          onPress={() => openMediaCornerTab('Development Landscape')}
         >
           <Icon name="landscape" size={24} color="#e16e2b" />
           <Text style={styles.drawerItemText}>Development Landscape</Text>
@@ -676,11 +713,13 @@ const CustomDrawer = ({ navigation, handleLogout, handleEditProfile, handleMyPro
 
         {isLiteratureOpen && (
           <View style={styles.subMenuContainer}>
+            {/* ✅ "Kamal Sandesh" renamed to "Publications" → opens Media Corner
+                on the "Publications" tab (media_type = public) */}
             <TouchableOpacity
               style={styles.subMenuItem}
-              onPress={() => navigation.navigate('KamalSandesh')}
+              onPress={() => openMediaCornerTab('Publications')}
             >
-              <Text style={styles.subMenuItemText}>Kamal Sandesh</Text>
+              <Text style={styles.subMenuItemText}>Publications</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.subMenuItem}
@@ -774,25 +813,25 @@ const CustomDrawer = ({ navigation, handleLogout, handleEditProfile, handleMyPro
       <View style={styles.socialIconsContainer}>
         <TouchableOpacity
           style={styles.iconButton}
-          onPress={() => handleOpenURL('https://www.facebook.com/SinghRadhaMohan/')}
+          onPress={() => handleOpenURL('https://www.facebook.com')}
         >
           <FontAwesome name="facebook" size={24} color="#3b5998" />
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.iconButton}
-          onPress={() => handleOpenURL('https://twitter.com/RadhamohanBJP')}
+          onPress={() => handleOpenURL('https://twitter.com')}
         >
           <MaterialCommunityIcons name="alpha-x-circle" size={24} color="#000" />
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.iconButton}
-          onPress={() => handleOpenURL('https://www.instagram.com/radhamohanbjp/')}
+          onPress={() => handleOpenURL('https://www.instagram.com')}
         >
           <FontAwesome name="instagram" size={24} color="#C13584" />
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.iconButton}
-          onPress={() => handleOpenURL('https://wa.me/917702000723')}
+          onPress={() => handleOpenURL('https://wa.me/919434179151')}
         >
           <FontAwesome name="whatsapp" size={24} color="#25D366" />
         </TouchableOpacity>
@@ -863,10 +902,15 @@ const styles = StyleSheet.create({
     color: '#333',
     marginBottom: 2,
   },
+  userMobileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
   userMobile: {
     fontSize: 14,
     color: '#666',
-    marginBottom: 4,
+    marginLeft: 6,
   },
   userStatus: {
     fontSize: 12,

@@ -6,7 +6,7 @@ class ConfigService {
   static BASE_URL_KEY = 'base_url';
 
   // ✅ FIX: uncommented + set to the real default URL (was undefined before)
-  static DEFAULT_BASE_URL = 'https://leader.nutanteksolutions.cloud';
+  static DEFAULT_BASE_URL = 'https://leadercms.nutanteksolutions.cloud/';
   // 👈 Update this when ngrok gives new URL
 
   // Initialize configuration with default values

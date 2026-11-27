@@ -29,6 +29,7 @@ import { useTranslation } from '../context/TranslationContext';
 import TranslatableText from '../components/TranslatableText';
 import UpdateStatusService from '../services/UpdateStatusService';
 import LocalStorageService from '../services/LocalStorageService';
+import DateTimePicker from '@react-native-community/datetimepicker';
 
 // ✅ ADD THESE VALIDATION HELPER FUNCTIONS
 const validateMobileNumber = (mobile) => {
@@ -160,6 +161,21 @@ const validateDateFormat = (dateStr) => {
   }
   
   return { valid: true };
+};
+
+// ✅ NEW: Date -> "DD/MM/YYYY"
+const formatPickedDate = (d) => {
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  return `${dd}/${mm}/${d.getFullYear()}`;
+};
+
+// ✅ NEW: "DD/MM/YYYY" -> Date (so the calendar opens on the saved date when editing)
+const parseDateString = (str) => {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(str || '');
+  if (!m) return new Date();
+  const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+  return isNaN(d.getTime()) ? new Date() : d;
 };
 
 // ✅ ADD this helper function in KnowYourLeaderScreen
@@ -363,7 +379,8 @@ const [addTimelineData, setAddTimelineData] = useState({
   additional_info: ''
 });
 const [addTimelineLoading, setAddTimelineLoading] = useState(false);
-
+const [showAddTimelineDatePicker, setShowAddTimelineDatePicker] = useState(false);
+const [showEditTimelineDatePicker, setShowEditTimelineDatePicker] = useState(false);
 // Add these with your existing state declarations
 const [editTimelineModalVisible, setEditTimelineModalVisible] = useState(false);
 const [currentTimelineIndex, setCurrentTimelineIndex] = useState(0);
@@ -1492,6 +1509,27 @@ const handleTimelineInputChange = (field, value) => {
     ...prev,
     [field]: value
   }));
+};
+const onAddTimelineDateChange = (event, selectedDate) => {
+  setShowAddTimelineDatePicker(Platform.OS === 'ios');
+  if (event?.type === 'dismissed') {
+    setShowAddTimelineDatePicker(false);
+    return;
+  }
+  if (selectedDate) {
+    setAddTimelineData(prev => ({ ...prev, date: formatPickedDate(selectedDate) }));
+  }
+};
+
+const onEditTimelineDateChange = (event, selectedDate) => {
+  setShowEditTimelineDatePicker(Platform.OS === 'ios');
+  if (event?.type === 'dismissed') {
+    setShowEditTimelineDatePicker(false);
+    return;
+  }
+  if (selectedDate) {
+    handleTimelineInputChange('date', formatPickedDate(selectedDate));
+  }
 };
 
 const saveCurrentTimeline = async () => {
@@ -3633,22 +3671,28 @@ const renderTimelineEditModal = () => {
 {/* Date Field */}
 <View style={styles.editInputContainer}>
   <Text style={styles.editInputLabel}>DATE *</Text>
-  <TextInput
-    style={styles.editInput}
-    value={editingTimelineData.date}
-    onChangeText={(text) => {
-      // ✅ AUTO-FORMAT DATE AS USER TYPES
-      const formatted = formatDateInput(text);
-      handleTimelineInputChange('date', formatted);
-    }}
-    placeholder="DD/MM/YYYY (e.g., 25/05/2024)"
-    keyboardType="numeric"
-    maxLength={10}  // ✅ DD/MM/YYYY = 10 characters
-    multiline={false}
-  />
-  <Text style={styles.inputHelperText}>
-    Enter date in DD/MM/YYYY format (slashes will be added automatically)
-  </Text>
+  <TouchableOpacity
+    style={[
+      styles.editInput,
+      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    ]}
+    onPress={() => setShowEditTimelineDatePicker(true)}
+    activeOpacity={0.7}
+  >
+    <Text style={{ color: editingTimelineData.date ? '#000' : '#999', fontSize: 16 }}>
+      {editingTimelineData.date || 'Select date'}
+    </Text>
+    <Icon name="calendar-today" size={22} color="#e16e2b" />
+  </TouchableOpacity>
+
+  {showEditTimelineDatePicker && (
+    <DateTimePicker
+      value={parseDateString(editingTimelineData.date)}
+      mode="date"
+      display="default"
+      onChange={onEditTimelineDateChange}
+    />
+  )}
 </View>
 
               {/* Title Field */}
@@ -5540,29 +5584,32 @@ const renderTimeline = () => {
             <View style={styles.editFormContainer}>
               <Text style={styles.editSectionTitle}>Timeline Details</Text>
               
-              {/* Date Field */}
-             {/* Date Field */}
+              
+{/* Date Field */}
 <View style={styles.editInputContainer}>
   <Text style={styles.editInputLabel}>DATE *</Text>
-  <TextInput
-    style={styles.editInput}
-    value={addTimelineData.date}
-    onChangeText={(text) => {
-      // ✅ AUTO-FORMAT DATE AS USER TYPES
-      const formatted = formatDateInput(text);
-      setAddTimelineData({
-        ...addTimelineData,
-        date: formatted
-      });
-    }}
-    placeholder="DD/MM/YYYY (e.g., 25/05/2024)"
-    keyboardType="numeric"
-    maxLength={10}  // ✅ DD/MM/YYYY = 10 characters
-    multiline={false}
-  />
-  <Text style={styles.inputHelperText}>
-    Enter date in DD/MM/YYYY format (slashes will be added automatically)
-  </Text>
+  <TouchableOpacity
+    style={[
+      styles.editInput,
+      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    ]}
+    onPress={() => setShowAddTimelineDatePicker(true)}
+    activeOpacity={0.7}
+  >
+    <Text style={{ color: addTimelineData.date ? '#000' : '#999', fontSize: 16 }}>
+      {addTimelineData.date || 'Select date'}
+    </Text>
+    <Icon name="calendar-today" size={22} color="#e16e2b" />
+  </TouchableOpacity>
+
+  {showAddTimelineDatePicker && (
+    <DateTimePicker
+      value={parseDateString(addTimelineData.date)}
+      mode="date"
+      display="default"
+      onChange={onAddTimelineDateChange}
+    />
+  )}
 </View>
 
               {/* Title Field */}

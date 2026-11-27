@@ -867,42 +867,10 @@ useEffect(() => {
 }, []);
 
 useEffect(() => {
-  const showFCMToken = async () => {
-    try {
-      // Get FCM token
-      const fcmToken = await messaging().getToken();
-
-      if (fcmToken) {
-        console.log('🔑 FCM Token:', fcmToken);
-
-        // Show in Alert Dialog
-        Alert.alert(
-          '🔔 FCM Token Ready',
-          `Your device token:\n\n${fcmToken}\n\nCopy this token to send notifications from Firebase Console.`,
-          [
-            {
-              text: 'Copy Token',
-              onPress: () => {
-                // ✅ Actually copies the token to the device clipboard
-                Clipboard.setString(fcmToken);
-                console.log('✅ Token copied to clipboard:', fcmToken);
-                Alert.alert('Copied!', 'FCM token copied to clipboard. You can now paste it anywhere.');
-              }
-            },
-            { text: 'OK' }
-          ]
-        );
-      }
-    } catch (error) {
-      console.error('❌ Error getting FCM token:', error);
-      Alert.alert('Error', 'Could not get FCM token: ' + error.message);
-    }
-  };
-
-  // Show token after 3 seconds (when app is ready)
-  setTimeout(() => {
-    showFCMToken();
-  }, 3000);
+  messaging()
+    .getToken()
+    .then(token => console.log('🔑 FCM Token:', token))
+    .catch(error => console.error('❌ Error getting FCM token:', error));
 }, []);
 
 // ✅ Auto-scroll effect for banners (only for non-admin users)
@@ -1568,8 +1536,8 @@ const handleNewsRespond = async (item) => {
 
   const quickActions = [
   { id: 1, title: 'Know Your Leader', titleKey: 'know_leader', icon: 'person', screen: 'KnowYourLeader' },
-  { id: 2, title: 'About Constituency', titleKey: 'about_constituency', icon: 'location-on', screen: 'AboutConstituency' },
-  { id: 3, title: 'Party Updates', titleKey: 'party_updates', icon: 'update', screen: 'PartyUpdates' },
+  { id: 2, title: 'Achievements', titleKey: 'achievements', icon: 'location-on', screen: 'AboutConstituency' },
+  { id: 3, title: 'BTSM Updates', titleKey: 'party_updates', icon: 'update', screen: 'BTSMUpdates' },
   { id: 4, title: 'Feedback', titleKey: 'feedback', icon: 'feedback', screen: 'Feedback' },
 ];
 
@@ -2108,6 +2076,8 @@ const renderDebugSection = () => {
         <Text style={[styles.headerTitle, { fontSize: 19 }]}>{clientAppName}</Text>
 
         <View style={styles.rightHeaderSection}>
+          {/* ✅ HIDDEN FOR NOW: Mic (speech-to-text) icon.
+              Un-comment this block to show it again.
           <TouchableOpacity
             style={[styles.iconButton, isListening && styles.listeningButton]}
             onPress={handleSpeechToText}>
@@ -2117,6 +2087,7 @@ const renderDebugSection = () => {
               color="#fff"
             />
           </TouchableOpacity>
+          */}
           <TouchableOpacity
             style={styles.iconButton}
             onPress={() => setIsLanguageModalVisible(true)}>
@@ -2140,7 +2111,7 @@ const renderDebugSection = () => {
       <ScrollView style={styles.content} ref={mainScrollViewRef}>
       <View style={styles.welcomeSection}>
    <TranslatableText style={[styles.welcomeSubtitle, { fontSize: fontSize+8 }]}>
-    Welcome to {clientAppName} App
+    Welcome to Dr.{clientAppName} App
   </TranslatableText>
   <TranslatableText style={[styles.welcomeDescription, { fontSize: fontSize - 2 }]}>
     Stay connected with your leader and community. Get updates, provide feedback, and engage with local initiatives.

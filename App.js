@@ -526,17 +526,16 @@ const App = () => {
       if (validation.isValid) {
         const globalSetup = await setupGlobalVariablesFromBootstrap(response.data.AppOwnerInfo);
 
-        Alert.alert(
-          '🎉 Bootstrap Success!',
-          `✅ App initialized successfully!\n\n` +
-          `Status: ${response.status}\n` +
-          `Base URL: ${baseUrl}\n\n` +
-          `🏛️ APP OWNER INFO:\n` +
-          `Owner Email: ${globalSetup.owner_emailid || 'Not found'}\n` +
-          `Owner Mobile: ${globalSetup.owner_mobile || 'Not found'}\n\n` +
-          `👤 CURRENT USER STATUS:\n${globalSetup.userRole === 'admin' ? '👑 ADMIN' : '👤 USER'}`,
-          [{ text: 'Continue', onPress: () => setStage('app') }]
-        );
+        // ✅ Success dialog removed — log to console only and go straight into the app
+        console.log('🎉 Bootstrap Success!', {
+          status: response.status,
+          baseUrl,
+          ownerEmail: globalSetup?.owner_emailid || 'Not found',
+          ownerMobile: globalSetup?.owner_mobile || 'Not found',
+          userRole: globalSetup?.userRole,
+        });
+
+        setStage('app');
 
         return { success: true, data: response.data, globalSetup };
       } else {
@@ -878,9 +877,17 @@ export const updateUserLoginStatus = async (email, accessToken, userData = null)
 
 export const logoutUser = async () => {
   try {
-    await AsyncStorage.removeItem('userEmail');
-    await AsyncStorage.removeItem('userAccessToken');
-    await AsyncStorage.removeItem('userData');
+    await AsyncStorage.multiRemove([
+      'userEmail',
+      'user_email_id',
+      'userAccessToken',
+      'jwt_token',
+      'refresh_token',
+      'refreshToken',
+      'userRefreshToken',
+      'userData',
+      'isLoggedin',
+    ]);
     await EncryptedStorage.removeItem('LOGGED_IN_EMAIL');
     await EncryptedStorage.removeItem('ACCESS_TOKEN');
 
@@ -888,13 +895,12 @@ export const logoutUser = async () => {
     userRole = 'user';
     global.loggedin_email = '';
     global.userRole = 'user';
+    global.isUserLoggedin = false;
 
     await EncryptedStorage.setItem('USER_ROLE', 'user');
 
     console.log('✅ User logged out successfully');
-
     return { success: true };
-
   } catch (error) {
     console.error('❌ Error logging out user:', error);
     return { success: false, error: error.message };

@@ -2,11 +2,12 @@ apply plugin: "com.android.application"
 
 // ✅ FIXED — keys must exactly match Gradle's variant names (flavor + capitalized buildType)
 project.ext.envConfigFiles = [
-    sanjayDebug       : ".env.sanjay",
-    sanjayRelease     : ".env.sanjay",
-
-    radhamohanDebug   : ".env.radhamohan",
-    radhamohanRelease : ".env.radhamohan"
+    sanjaydebug       : ".env.sanjay",
+    sanjayrelease     : ".env.sanjay",
+    radhamohandebug   : ".env.radhamohan",
+    radhamohanrelease : ".env.radhamohan",
+    lpsharmadebug     : ".env.lpsharma",
+    lpsharmarelease   : ".env.lpsharma"
 ]
 
 apply from: project(':react-native-config').projectDir.getPath() + "/dotenv.gradle"
@@ -31,23 +32,28 @@ android {
 
     namespace "com.nutantek.sanjayjaiswal"
 
-    flavorDimensions "leader"
+   flavorDimensions "leader"
 
-    productFlavors {
+productFlavors {
 
-        sanjay {
-            dimension "leader"
-            applicationId "com.nutantek.sanjayjaiswal"
-            versionNameSuffix "-sanjay"
-        }
-
-        radhamohan {
-            dimension "leader"
-            applicationId "com.nutantek.rmsingh"
-            versionNameSuffix "-radhamohan"
-        }
+    sanjay {
+        dimension "leader"
+        applicationId "com.nutantek.sanjayjaiswal"
+        versionNameSuffix "-sanjay"
     }
 
+    radhamohan {
+        dimension "leader"
+        applicationId "com.nutantek.rmsingh"
+        versionNameSuffix "-radhamohan"
+    }
+
+    lpsharma {
+        dimension "leader"
+        applicationId "com.nutantek.lpsharma"
+        versionNameSuffix "-lpsharma"
+    }
+}
     externalNativeBuild {
         cmake {
             version "3.22.1"
@@ -56,20 +62,23 @@ android {
 
     defaultConfig {
 
-        applicationId "com.nutantek.sanjayjaiswal"
+    applicationId "com.nutantek.sanjayjaiswal"
 
-        minSdkVersion 24
-        targetSdkVersion 35
+    // Required for react-native-config with your shared namespace
+    resValue "string", "build_config_package", "com.nutantek.sanjayjaiswal"
 
-        versionCode 1
-        versionName "1.0"
+    minSdkVersion 24
+    targetSdkVersion 35
 
-        multiDexEnabled true
+    versionCode 1
+    versionName "1.0"
 
-        ndk {
-            abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
-        }
+    multiDexEnabled true
+
+    ndk {
+        abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
     }
+}
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -154,6 +163,9 @@ dependencies {
     } else {
         implementation jscFlavor
     }
+}
+configurations.all {
+    exclude group: 'com.squareup.leakcanary'
 }
 
 apply from: "../../node_modules/react-native-vector-icons/fonts.gradle"

@@ -21,6 +21,39 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getCurrentUserRole, checkIfCurrentUserIsAdmin } from '../../App';
 
 const { width } = Dimensions.get('window');
+// Owner (leader) mobile - NOT the logged-in user's own mobile
+const getOwnerMobile = async () => {
+  try {
+    const stored = await EncryptedStorage.getItem('OWNER_MOBILE');
+    if (stored && String(stored).trim()) return String(stored).trim();
+
+    const str = await EncryptedStorage.getItem('AppOwnerInfo');
+    if (str) {
+      const info = JSON.parse(str);
+      const val =
+        info.mobile_no || info.client_mobile || info.mobile ||
+        info.regd_mobile_no || info.regdMobileNo || '';
+      return String(val).trim();
+    }
+    return '';
+  } catch (e) {
+    console.error('Error getting owner mobile:', e);
+    return '';
+  }
+};
+
+// Logged-in user's email, always fresh
+const getFreshEmail = async () => {
+  const cu = await getCurrentUserRole();
+  const email =
+    cu.loggedin_email ||
+    cu.email ||
+    cu.user_email_id ||
+    (await AsyncStorage.getItem('userEmail')) ||
+    (await EncryptedStorage.getItem('LOGGED_IN_EMAIL')) ||
+    '';
+  return String(email).trim().toLowerCase();
+};
 
 // ✅ Three Dot Menu Component
 const ThreeDotMenu = ({ visible, position, onEdit, onDelete, onDismiss }) => {
@@ -104,12 +137,11 @@ const AddEventModal = ({ visible, onClose, onSave, regdMobileNo, userEmail }) =>
     });
   };
 
- const handleSave = async () => {
+const handleSave = async () => {
   if (!header.trim()) {
     Alert.alert('Validation Error', 'Please enter an event title');
     return;
   }
-
   if (!selectedImage) {
     Alert.alert('Validation Error', 'Please select an image file');
     return;
@@ -117,143 +149,37 @@ const AddEventModal = ({ visible, onClose, onSave, regdMobileNo, userEmail }) =>
 
   setSaving(true);
   try {
-    console.log('🔄 Starting event creation...');
-    
-    // ✅ GET FRESH USER INFO (SAME AS PASSWORD CHANGE)
-    const currentUserInfo = await getCurrentUserRole();
-    const freshEmail = currentUserInfo.loggedin_email || 
-                       currentUserInfo.email || 
-                       currentUserInfo.user_email_id || 
-                       '';
-    const freshMobile = currentUserInfo.mobile || 
-                        currentUserInfo.regdMobileNo || 
-                        currentUserInfo.leader_regd_mobile_no || 
-                        '';
-    
-    console.log('✅ Fresh credentials from getCurrentUserRole:', {
-      email: freshEmail,
-      mobile: freshMobile
-    });
+    const mobileNo = await getOwnerMobile();
+    const loggedInEmail = await getFreshEmail();
 
-    let loggedInEmail = freshEmail;
-    let mobileNo = freshMobile;
-    
-    // STEP 1: Fallback - Get from AsyncStorage
-    if (!loggedInEmail || !mobileNo) {
-      console.log('⚠️ getCurrentUserRole incomplete, checking AsyncStorage...');
-      
-      if (!loggedInEmail) {
-        loggedInEmail = await AsyncStorage.getItem('userEmail') || 
-                        await AsyncStorage.getItem('user_email_id') ||
-                        await EncryptedStorage.getItem('LOGGED_IN_EMAIL') ||
-                        '';
-      }
-      
-      const userData = await AsyncStorage.getItem('userData');
-      if (userData) {
-        try {
-          const parsedUserData = JSON.parse(userData);
-          
-          if (!mobileNo) {
-            mobileNo = parsedUserData.mobile || 
-                      parsedUserData.mobileNo || 
-                      parsedUserData.mobile_no ||
-                      parsedUserData.client_mobile ||
-                      parsedUserData.phone ||
-                      parsedUserData.regdMobileNo ||
-                      '';
-          }
-          
-          if (!loggedInEmail) {
-            loggedInEmail = parsedUserData.email ||
-                           parsedUserData.emailid ||
-                           parsedUserData.user_email_id ||
-                           parsedUserData.email_id ||
-                           parsedUserData.user_email ||
-                           '';
-          }
-        } catch (parseError) {
-          console.error('❌ Error parsing userData:', parseError);
-        }
-      }
-    }
-    
-    // STEP 2: Final fallback to AppOwnerInfo
-    if (!loggedInEmail || !mobileNo) {
-      console.log('⚠️ Still incomplete, checking AppOwnerInfo...');
-      
-      const appOwnerInfoStr = await EncryptedStorage.getItem('AppOwnerInfo');
-      if (appOwnerInfoStr) {
-        try {
-          const appOwnerInfo = JSON.parse(appOwnerInfoStr);
-          
-          if (!loggedInEmail) {
-            loggedInEmail = appOwnerInfo.emailid || 
-                           appOwnerInfo.email || 
-                           appOwnerInfo.user_email_id ||
-                           appOwnerInfo.email_id ||
-                           appOwnerInfo.user_email ||
-                           '';
-          }
-          
-          if (!mobileNo) {
-            mobileNo = appOwnerInfo.client_mobile || 
-                      appOwnerInfo.mobile_no || 
-                      appOwnerInfo.mobile ||
-                      appOwnerInfo.regdMobileNo ||
-                      appOwnerInfo.leader_regd_mobile_no ||
-                      '';
-          }
-        } catch (parseError) {
-          console.error('❌ Error parsing AppOwnerInfo:', parseError);
-        }
-      }
-    }
+    console.log('📱 Owner Mobile:', mobileNo);
+    console.log('📧 Email:', loggedInEmail);
 
-    console.log('📧 Final Email:', loggedInEmail);
-    console.log('📱 Final Mobile:', mobileNo);
-
-    // STEP 3: Validate credentials
     if (!loggedInEmail || !mobileNo) {
-      console.error('❌ Missing credentials after all attempts');
-      Alert.alert(
-        'Error', 
-        'Unable to retrieve your account credentials. Please log out and log in again.\n\n' +
-        `Email found: ${loggedInEmail || 'No'}\n` +
-        `Mobile found: ${mobileNo || 'No'}`
-      );
-      setSaving(false);
+      Alert.alert('Error', 'Unable to retrieve your account credentials. Please log out and log in again.');
       return;
     }
 
-    // STEP 4: Prepare and send request
     const baseUrl = await ConfigService.getBaseUrl();
     const apiUrl = `${baseUrl}/api/mediacorner`;
 
     const formData = new FormData();
-    formData.append('leader_regd_mobile_no', mobileNo);      // ✅ Fresh mobile
-    formData.append('user_email_id', loggedInEmail);         // ✅ Fresh email
+    formData.append('leader_regd_mobile_no', mobileNo);
+    formData.append('user_email_id', loggedInEmail);
     formData.append('media_header', header);
     formData.append('media_narration', narration);
     formData.append('media_url', url);
     formData.append('media_type', 'UE');
 
-    // Add the file
     const fileUri = selectedImage.uri;
     const fileName = fileUri.split('/').pop();
     const fileType = selectedImage.type || (
       fileName.endsWith('.jpg') || fileName.endsWith('.jpeg') ? 'image/jpeg' : 'image/png'
     );
 
-    formData.append('media_file', {
-      uri: fileUri,
-      name: fileName,
-      type: fileType,
-    });
+    formData.append('media_file', { uri: fileUri, name: fileName, type: fileType });
 
-    console.log('📤 Creating new event...');
     const result = await ApiService.authPost(apiUrl, formData, {}, true);
-
     console.log('📥 POST Response:', result);
 
     if (result.success) {
@@ -615,7 +541,11 @@ const EventItem = React.memo(({
       
       // Get authentication credentials
       const appKey = await EncryptedStorage.getItem('APP_KEY');
-      const accessToken = await EncryptedStorage.getItem('accessToken');
+      const accessToken =
+  (await AsyncStorage.getItem('jwt_token')) ||
+  (await AsyncStorage.getItem('userAccessToken')) ||
+  (await EncryptedStorage.getItem('ACCESS_TOKEN')) ||
+  '';
       
       // Fetch with proper headers
       const response = await fetch(mediaUrl, {
@@ -874,234 +804,134 @@ const checkUserRoleAndPermissions = async () => {
 
 const initializeUserData = async () => {
   try {
-    console.log('🔍 === INITIALIZING USER DATA FOR UPCOMING EVENTS ===');
-    
-    // ✅ GET FRESH USER INFO (SAME AS PASSWORD CHANGE)
-    const currentUserInfo = await getCurrentUserRole();
-    const freshEmail = currentUserInfo.loggedin_email || 
-                       currentUserInfo.email || 
-                       currentUserInfo.user_email_id || 
-                       '';
-    const freshMobile = currentUserInfo.mobile || 
-                        currentUserInfo.regdMobileNo || 
-                        currentUserInfo.leader_regd_mobile_no || 
-                        '';
-    
-    console.log('✅ Fresh credentials from getCurrentUserRole:', {
-      email: freshEmail,
-      mobile: freshMobile
-    });
+    const mobileNo = await getOwnerMobile();
+    const email = await getFreshEmail();
 
-    let loggedInEmail = freshEmail;
-    let mobileNo = freshMobile;
-    
-    // STEP 1: Fallback - Get from AsyncStorage if getCurrentUserRole didn't work
-    if (!loggedInEmail || !mobileNo) {
-      console.log('⚠️ getCurrentUserRole incomplete, checking AsyncStorage...');
-      
-      if (!loggedInEmail) {
-        loggedInEmail = await AsyncStorage.getItem('userEmail') || 
-                        await AsyncStorage.getItem('user_email_id') ||
-                        await EncryptedStorage.getItem('LOGGED_IN_EMAIL') ||
-                        '';
-      }
-      
-      const userData = await AsyncStorage.getItem('userData');
-      
-      if (userData) {
-        try {
-          const parsedUserData = JSON.parse(userData);
-          
-          if (!mobileNo) {
-            mobileNo = parsedUserData.mobile || 
-                      parsedUserData.mobileNo || 
-                      parsedUserData.mobile_no ||
-                      parsedUserData.client_mobile ||
-                      parsedUserData.phone ||
-                      parsedUserData.regdMobileNo ||
-                      '';
-          }
-          
-          if (!loggedInEmail) {
-            loggedInEmail = parsedUserData.email ||
-                           parsedUserData.emailid ||
-                           parsedUserData.user_email_id ||
-                           parsedUserData.email_id ||
-                           parsedUserData.user_email ||
-                           '';
-          }
-          
-          console.log('📋 User data found:', {
-            email: loggedInEmail,
-            mobile: mobileNo
-          });
-        } catch (parseError) {
-          console.error('❌ Error parsing userData:', parseError);
-        }
-      }
-    }
-    
-    // STEP 2: Final fallback to AppOwnerInfo
-    if (!loggedInEmail || !mobileNo) {
-      console.log('⚠️ Still incomplete, checking AppOwnerInfo...');
-      
-      const appOwnerInfoStr = await EncryptedStorage.getItem('AppOwnerInfo');
-      if (appOwnerInfoStr) {
-        try {
-          const appOwnerInfo = JSON.parse(appOwnerInfoStr);
-          console.log('📋 AppOwnerInfo keys:', Object.keys(appOwnerInfo));
-          
-          if (!loggedInEmail) {
-            loggedInEmail = appOwnerInfo.emailid || 
-                           appOwnerInfo.email || 
-                           appOwnerInfo.user_email_id ||
-                           appOwnerInfo.email_id ||
-                           appOwnerInfo.user_email ||
-                           '';
-          }
-          
-          if (!mobileNo) {
-            mobileNo = appOwnerInfo.client_mobile || 
-                      appOwnerInfo.mobile_no || 
-                      appOwnerInfo.mobile ||
-                      appOwnerInfo.regdMobileNo ||
-                      appOwnerInfo.leader_regd_mobile_no ||
-                      '';
-          }
-        } catch (parseError) {
-          console.error('❌ Error parsing AppOwnerInfo:', parseError);
-        }
-      }
-    }
+    console.log('📱 Owner Mobile:', mobileNo);
+    console.log('📧 Logged-in Email:', email);
 
-    console.log('📧 Final Email:', loggedInEmail);
-    console.log('📱 Final Mobile:', mobileNo);
-
-    // Validate we have both values
-    if (!loggedInEmail || !mobileNo) {
-      console.error('❌ Missing credentials after all attempts');
+    if (!email || !mobileNo) {
       Alert.alert(
-        'Error', 
+        'Error',
         'Unable to retrieve your account credentials. Please log out and log in again.\n\n' +
-        `Email found: ${loggedInEmail || 'No'}\n` +
+        `Email found: ${email || 'No'}\n` +
         `Mobile found: ${mobileNo || 'No'}`
       );
       return;
     }
 
     setRegdMobileNo(mobileNo);
-    setUserEmail(loggedInEmail);
-    
+    setUserEmail(email);
   } catch (error) {
     console.error('❌ Error initializing user data:', error);
     Alert.alert('Error', 'Failed to load user information. Please restart the app.');
   }
 };
 
-  const fetchEventsData = async () => {
-    setLoading(true);
-    setError(null);
-    
-    try {
-      const baseUrl = await ConfigService.getBaseUrl();
-      const apiUrl = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodeURIComponent(userEmail)}&media_type=UE`;
-      
-      const result = await ApiService.authGet(apiUrl);
+ const fetchEventsData = async () => {
+  setLoading(true);
+  setError(null);
 
-      if (result.success && result.data) {
-        let items = [];
-        
-        if (Array.isArray(result.data)) {
-          items = result.data;
-        } else if (result.data.media_items) {
-          items = result.data.media_items;
-        } else if (result.data.items) {
-          items = result.data.items;
-        }
+  try {
+    const baseUrl = await ConfigService.getBaseUrl();
+    const freshEmail = await getFreshEmail();
 
-        setEventsData(items);
-      } else {
-        setEventsData([]);
-      }
+    const apiUrl =
+      `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${regdMobileNo}` +
+      `&user_email_id=${encodeURIComponent(freshEmail)}&media_type=UE`;
 
-    } catch (err) {
-      console.error('Error fetching events data:', err);
-      setError(err.message || 'Failed to load upcoming events');
-      Alert.alert('Error', 'Failed to load upcoming events. Please try again.');
-    } finally {
-      setLoading(false);
+    console.log('🔗 UE API URL:', apiUrl);
+
+    const result = await ApiService.authGet(apiUrl);
+    console.log('📦 UE response:', JSON.stringify(result));
+
+    if (result.success && result.data) {
+      let items = [];
+      if (Array.isArray(result.data)) items = result.data;
+      else if (result.data.media_items) items = result.data.media_items;
+      else if (result.data.items) items = result.data.items;
+      setEventsData(items);
+    } else {
+      setEventsData([]);
     }
-  };
+  } catch (err) {
+    console.error('Error fetching events data:', err);
+    setError(err.message || 'Failed to load upcoming events');
+    Alert.alert('Error', 'Failed to load upcoming events. Please try again.');
+  } finally {
+    setLoading(false);
+  }
+};
 
   const handleEdit = (item) => {
     setSelectedItem(item);
     setEditModalVisible(true);
   };
 
-  const handleSave = async (updatedData) => {
-    try {
-      const baseUrl = await ConfigService.getBaseUrl();
-      const apiUrl = `${baseUrl}/api/mediacorner`;
+ const handleSave = async (updatedData) => {
+  try {
+    const baseUrl = await ConfigService.getBaseUrl();
+    const apiUrl = `${baseUrl}/api/mediacorner`;
+    const freshEmail = await getFreshEmail();
 
-      const formData = new FormData();
-      formData.append('leader_regd_mobile_no', regdMobileNo);
-      formData.append('user_email_id', userEmail);
-      formData.append('media_header', updatedData.media_header);
-      formData.append('media_narration', updatedData.media_narration);
-      formData.append('media_url', updatedData.media_url);
-      formData.append('media_type', 'UE');
-      formData.append('id', updatedData.id);
+    const formData = new FormData();
+    formData.append('leader_regd_mobile_no', regdMobileNo);
+    formData.append('user_email_id', freshEmail);
+    formData.append('media_header', updatedData.media_header);
+    formData.append('media_narration', updatedData.media_narration);
+    formData.append('media_url', updatedData.media_url);
+    formData.append('media_type', 'UE');
+    formData.append('id', updatedData.id);
 
-      if (updatedData.media_file && updatedData.media_file.uri) {
-        const fileUri = updatedData.media_file.uri;
-        const fileName = fileUri.split('/').pop();
-        const fileType = fileName.endsWith('.jpg') || fileName.endsWith('.jpeg')
-          ? 'image/jpeg'
-          : 'image/png';
-
-        formData.append('media_file', {
-          uri: fileUri,
-          name: fileName,
-          type: fileType,
-        });
-      } else {
-        formData.append('media_file', null);
-      }
-
-      const result = await ApiService.authPut(apiUrl, formData, {}, true);
-
-      if (result.success) {
-        Alert.alert('Success', 'Event updated successfully');
-        setEditModalVisible(false);
-        setSelectedItem(null);
-        fetchEventsData();
-      } else {
-        throw new Error(result.message || 'Update failed');
-      }
-    } catch (error) {
-      console.error('Error updating event:', error);
-      Alert.alert('Error', error?.message || 'Failed to update event');
+    if (updatedData.media_file && updatedData.media_file.uri) {
+      const fileUri = updatedData.media_file.uri;
+      const fileName = fileUri.split('/').pop();
+      const fileType = fileName.endsWith('.jpg') || fileName.endsWith('.jpeg')
+        ? 'image/jpeg'
+        : 'image/png';
+      formData.append('media_file', { uri: fileUri, name: fileName, type: fileType });
+    } else {
+      formData.append('media_file', null);
     }
-  };
 
-  const handleDelete = async (item) => {
-    try {
-      const baseUrl = await ConfigService.getBaseUrl();
-      const apiUrl = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodeURIComponent(userEmail)}&id=${item._id || item.id}`;
-      
-      const result = await ApiService.authDelete(apiUrl);
+    const result = await ApiService.authPut(apiUrl, formData, {}, true);
 
-      if (result.success) {
-        Alert.alert('Success', 'Event deleted successfully');
-        fetchEventsData();
-      } else {
-        throw new Error(result.message || 'Delete failed');
-      }
-    } catch (error) {
-      console.error('Error deleting event:', error);
-      Alert.alert('Error', 'Failed to delete event');
+    if (result.success) {
+      Alert.alert('Success', 'Event updated successfully');
+      setEditModalVisible(false);
+      setSelectedItem(null);
+      fetchEventsData();
+    } else {
+      throw new Error(result.message || 'Update failed');
     }
-  };
+  } catch (error) {
+    console.error('Error updating event:', error);
+    Alert.alert('Error', error?.message || 'Failed to update event');
+  }
+};
+
+ const handleDelete = async (item) => {
+  try {
+    const baseUrl = await ConfigService.getBaseUrl();
+    const freshEmail = await getFreshEmail();
+
+    const apiUrl =
+      `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${regdMobileNo}` +
+      `&user_email_id=${encodeURIComponent(freshEmail)}&id=${item._id || item.id}`;
+
+    const result = await ApiService.authDelete(apiUrl);
+
+    if (result.success) {
+      Alert.alert('Success', 'Event deleted successfully');
+      fetchEventsData();
+    } else {
+      throw new Error(result.message || 'Delete failed');
+    }
+  } catch (error) {
+    console.error('Error deleting event:', error);
+    Alert.alert('Error', 'Failed to delete event');
+  }
+};
 
   const handleAddNew = () => {
   setAddModalVisible(true);

@@ -10,7 +10,7 @@ const AboutScreen = () => {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.appName}>SanjayJaiswal App</Text>
+      <Text style={styles.appName}>Dr.LaxmiPrasadSharma App</Text>
       <Text style={styles.version}>V1.0.1</Text>
 
       <TouchableOpacity onPress={handleDeveloperPress}>

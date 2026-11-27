@@ -12,6 +12,7 @@ import {
   Linking,
   Modal,
   TextInput,
+  DeviceEventEmitter,
 } from 'react-native';
 import Video from 'react-native-video';
 import EncryptedStorage from 'react-native-encrypted-storage';
@@ -22,11 +23,22 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getCurrentUserRole, checkIfCurrentUserIsAdmin } from '../../App';
 const { width } = Dimensions.get('window');
 
-
-const tabs = ['Press Meets', 'Past Events', 'Facebook', 'X', 'Instagram', 'Video'];
+// ✅ Publications & Development Landscape are the FIRST two tabs
+const tabs = [
+  'Publications',
+  'Development Landscape',
+  'Press Meets',
+  'Past Events',
+  'Facebook',
+  'X',
+  'Instagram',
+  'Video',
+];
 
 // ✅ media_type "request type" sent to /api/mediacorner for each tab
 const MEDIA_TYPE_MAP = {
+  'Publications': 'public',
+  'Development Landscape': 'DL',
   'Press Meets': 'PM',
   'Past Events': 'PE',
   'Video': 'VE',
@@ -36,6 +48,9 @@ const MEDIA_TYPE_MAP = {
   'Latest News': 'latestnews'
 };
 
+// ✅ Tabs that share the same list UI (cards + FAB + add / edit / delete)
+const LIST_TABS = ['Publications', 'Development Landscape', 'Press Meets', 'Past Events'];
+
 // ✅ Social tabs that use the "add/redirect profile url" flow instead of a WebView
 const SOCIAL_TABS = ['Facebook', 'X', 'Instagram'];
 
@@ -43,6 +58,17 @@ const SOCIAL_META = {
   Facebook: { icon: '📘', label: 'Facebook' },
   X: { icon: '🐦', label: 'X (Twitter)' },
   Instagram: { icon: '📷', label: 'Instagram' },
+};
+
+// ✅ Pick the starting tab: a pending drawer request wins, then nav params
+const getInitialTab = (route) => {
+  const pending = global.pendingMediaCornerTab;
+  if (pending && tabs.includes(pending)) {
+    global.pendingMediaCornerTab = null;
+    return pending;
+  }
+  const t = route?.params?.initialTab;
+  return tabs.includes(t) ? t : tabs[0];
 };
 
 // ✅ Improved Three Dot Menu Component (matching AboutConstituency style)
@@ -278,7 +304,7 @@ const AddMediaModal = ({ visible, onClose, onSave, mediaType, regdMobileNo, user
 
 const handlePickImage = () => {
     // Check if we're in video mode (VE = Video)
-    const isVideoMode = mediaType === 'VE';
+    const isVideoMode = false; // Video tab uses an OPTIONAL image now
     
     const options = {
       mediaType: isVideoMode ? 'video' : 'photo',
@@ -350,7 +376,13 @@ const handlePickImage = () => {
     return;
   }
 
-  if (!selectedImage) {
+  // ✅ Video tab: no file for now - only header, description and URL
+  if (mediaType === 'VE') {
+    if (!url.trim()) {
+      Alert.alert('Validation Error', 'Please enter the video URL');
+      return;
+    }
+  } else if (!selectedImage) {
     Alert.alert('Validation Error', 'Please select an image/video file');
     return;
   }
@@ -375,20 +407,24 @@ const handlePickImage = () => {
     formData.append('media_url', url);
     formData.append('media_type', mediaType);
 
-    // Add the file
-    const fileUri = selectedImage.uri;
-    const fileName = fileUri.split('/').pop();
-    const fileType = selectedImage.type || (
-      fileName.endsWith('.mp4') ? 'video/mp4' :
-      fileName.endsWith('.jpg') || fileName.endsWith('.jpeg') ? 'image/jpeg' :
-      'image/png'
-    );
+    // Add the file if picked. Video tab: image is optional -> send null when not added
+    if (selectedImage) {
+      const fileUri = selectedImage.uri;
+      const fileName = fileUri.split('/').pop();
+      const fileType = selectedImage.type || (
+        fileName.endsWith('.mp4') ? 'video/mp4' :
+        fileName.endsWith('.jpg') || fileName.endsWith('.jpeg') ? 'image/jpeg' :
+        'image/png'
+      );
 
-    formData.append('media_file', {
-      uri: fileUri,
-      name: fileName,
-      type: fileType,
-    });
+      formData.append('media_file', {
+        uri: fileUri,
+        name: fileName,
+        type: fileType,
+      });
+    } else if (mediaType === 'VE') {
+      formData.append('media_file', null);
+    }
 
     console.log('📤 Creating new media item...');
     const result = await ApiService.authPost(apiUrl, formData, {}, true);
@@ -455,31 +491,30 @@ const handlePickImage = () => {
               style={styles.input}
               value={url}
               onChangeText={setUrl}
-              placeholder="Enter URL (optional)"
+              placeholder={mediaType === 'VE' ? 'Enter video URL (e.g. YouTube link)' : 'Enter URL (optional)'}
               placeholderTextColor="#999"
               autoCapitalize="none"
             />
-
             {/* File Upload Section */}
             <Text style={styles.label}>
-              {mediaType === 'video' ? 'Video File *' : 'Image File *'}
+              {mediaType === 'VE' ? 'Image File (Optional)' : 'Image File *'}
             </Text>
             <TouchableOpacity 
               style={styles.imagePickerButton}
               onPress={handlePickImage}
             >
               <Text style={styles.imagePickerIcon}>
-                {mediaType === 'video' ? '🎥' : '📷'}
+                📷
               </Text>
               <Text style={styles.imagePickerText}>
-                {selectedImage ? 'Change File' : `Choose ${mediaType === 'video' ? 'Video' : 'Image'}`}
+                {selectedImage ? 'Change File' : 'Choose Image'}
               </Text>
             </TouchableOpacity>
 
             {/* Show selected file preview */}
             {selectedImage && (
               <View style={styles.selectedImagePreview}>
-                {mediaType !== 'video' && (
+                {!!selectedImage && (
                   <Image 
                     source={{ uri: selectedImage.uri }} 
                     style={styles.previewImage}
@@ -1021,81 +1056,88 @@ const MediaItem = React.memo(({
 
 const VideoItem = React.memo(({ 
   video, 
-  regdMobileNo, 
+  regdMobileNo,
   userEmail,
   isAdmin, 
   onEdit,
   onDelete 
 }) => {
-  const [videoUri, setVideoUri] = useState(null);
   const [menuVisible, setMenuVisible] = useState(false);
   const [menuPosition, setMenuPosition] = useState({ x: 0, y: 0 });
-  const [isLoading, setIsLoading] = useState(true);
-  const [hasError, setHasError] = useState(false);
-  const [videoPaused, setVideoPaused] = useState(true); // ✅ Video playback control
+  const [imageUri, setImageUri] = useState(null);
+  const [imageLoading, setImageLoading] = useState(false);
+
+  // ✅ Image is OPTIONAL. Load it only when the item actually has one.
+  const hasImage = !!(video.media_file && String(video.media_file).trim() !== '' && video.media_file !== 'null');
 
   useEffect(() => {
     let mounted = true;
-    
-    const loadVideo = async () => {
-      console.log('🎥 === LOADING VIDEO ===');
-      console.log('📦 Video object:', JSON.stringify(video, null, 2));
-      
-      setIsLoading(true);
-      setHasError(false);
-      
+
+    const loadImage = async () => {
+      if (!hasImage) {
+        setImageUri(null);
+        return;
+      }
+
+      setImageLoading(true);
       try {
-        if (!video.media_file) {
-          console.error('❌ No media_file found in video object');
-          if (mounted) {
-            setHasError(true);
-            setIsLoading(false);
+        let mediaUrl = String(video.media_file);
+        const baseUrl = await ConfigService.getBaseUrl();
+
+        if (mediaUrl.startsWith('http://') || mediaUrl.startsWith('https://')) {
+          if (mediaUrl.includes('ngrok-free.app:')) {
+            mediaUrl = mediaUrl.replace(/:(\d+)\//, '/');
           }
-          return;
+          if (mediaUrl.includes('localhost')) {
+            mediaUrl = mediaUrl.replace(/http:\/\/localhost:\d+/, baseUrl);
+          }
+        } else {
+          const cleanMediaFile = mediaUrl.replace(/^[\\\/]+/, '').replace(/\\/g, '/');
+          mediaUrl = `${baseUrl}/api/mediacorner/asset/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodeURIComponent(userEmail)}&media_file=${encodeURIComponent(cleanMediaFile)}`;
         }
 
-        let videoUrl = video.media_file;
-        console.log('📹 Original media_file:', videoUrl);
-        
-        const baseUrl = await ConfigService.getBaseUrl();
-        console.log('🔗 Base URL:', baseUrl);
-        
-        // ✅ Already a full URL
-        if (videoUrl.startsWith('http://') || videoUrl.startsWith('https://')) {
-          if (videoUrl.includes('ngrok-free.app:')) {
-            videoUrl = videoUrl.replace(/:(\d+)\//, '/');
-          }
-          if (videoUrl.includes('localhost')) {
-            videoUrl = videoUrl.replace(/http:\/\/localhost:\d+/, baseUrl);
-          }
-        } 
-        // ✅ Relative path
-        else {
-          let cleanPath = videoUrl.replace(/^[\\\/]+/, '').replace(/\\/g, '/');
-          const encodedMediaFile = encodeURIComponent(cleanPath);
-          const encodedEmail = encodeURIComponent(userEmail);
-          
-          videoUrl = `${baseUrl}/api/mediacorner/asset/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodedEmail}&media_file=${encodedMediaFile}`;
+        const appKey = await EncryptedStorage.getItem('APP_KEY');
+        const accessToken = await EncryptedStorage.getItem('accessToken');
+
+        const response = await fetch(mediaUrl, {
+          method: 'GET',
+          headers: {
+            'x-app-key': appKey || '',
+            'Authorization': `Bearer ${accessToken || ''}`,
+            'ngrok-skip-browser-warning': 'true',
+            'Accept': 'image/*',
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
         }
-        
-        console.log('🔗 Final video URL:', videoUrl);
-        
-        if (mounted) {
-          setVideoUri(videoUrl);
-          setIsLoading(false);
-        }
-        
+
+        const blob = await response.blob();
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          if (mounted) {
+            setImageUri(reader.result);
+            setImageLoading(false);
+          }
+        };
+        reader.onerror = () => {
+          if (mounted) {
+            setImageUri(null);
+            setImageLoading(false);
+          }
+        };
+        reader.readAsDataURL(blob);
       } catch (error) {
-        console.error('❌ Error loading video:', error);
+        console.log('Video item image not available:', error.message);
         if (mounted) {
-          setHasError(true);
-          setIsLoading(false);
+          setImageUri(null);
+          setImageLoading(false);
         }
       }
     };
-    
-    loadVideo();
-    
+
+    loadImage();
     return () => {
       mounted = false;
     };
@@ -1128,21 +1170,26 @@ const VideoItem = React.memo(({
     );
   };
 
+  // ✅ Open the saved URL (adds https:// if it is missing)
+  const handleOpenUrl = () => {
+    let link = String(video.media_url || '').trim();
+    if (!link) return;
+    if (!/^https?:\/\//i.test(link)) {
+      link = `https://${link}`;
+    }
+    Linking.openURL(link).catch(() =>
+      Alert.alert('Error', 'Could not open the link')
+    );
+  };
+
+  const hasUrl = !!(video.media_url && String(video.media_url).trim() !== '' && video.media_url !== 'null');
+
   return (
     <View style={styles.videoItem}>
       <View style={styles.postHeader}>
         <View style={styles.postHeaderContent}>
-          {video.media_header && (
+          {video.media_header && video.media_header !== 'null' && (
             <Text style={styles.videoTitle}>{video.media_header}</Text>
-          )}
-          {video.created_at && (
-            <Text style={styles.videoDate}>
-              {new Date(video.created_at).toLocaleDateString('en-IN', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric'
-              })}
-            </Text>
           )}
         </View>
         
@@ -1167,80 +1214,31 @@ const VideoItem = React.memo(({
         />
       )}
 
-      {/* ✅ LOADING STATE */}
-      {isLoading && (
-        <View style={[styles.videoPlayer, styles.videoLoadingContainer]}>
-          <ActivityIndicator size="large" color="#f56c3aff" />
-          <Text style={styles.loadingText}>Loading video...</Text>
+      {/* ✅ OPTIONAL IMAGE - shown only when one was added (no placeholder otherwise) */}
+      {hasImage && imageLoading && (
+        <View style={[styles.postImage, styles.imageLoadingContainer]}>
+          <ActivityIndicator size="small" color="#f56c3aff" />
         </View>
       )}
-
-      {/* ✅ ERROR STATE */}
-      {!isLoading && hasError && (
-        <View style={[styles.videoPlayer, styles.videoLoadingContainer]}>
-          <Text style={styles.imageErrorIcon}>🎥</Text>
-          <Text style={styles.imageErrorText}>Video not available</Text>
-          {video.media_file && (
-            <Text style={styles.imageErrorDetail}>{video.media_file}</Text>
-          )}
-        </View>
+      {hasImage && !imageLoading && !!imageUri && (
+        <Image
+          source={{ uri: imageUri }}
+          style={styles.postImage}
+          resizeMode="cover"
+        />
       )}
 
-      {/* ✅ NATIVE VIDEO PLAYER */}
-      {!isLoading && !hasError && videoUri && (
-        <View style={styles.videoPlayerContainer}>
-          <Video
-            source={{ uri: videoUri }}
-            style={styles.videoPlayer}
-            resizeMode="contain"
-            paused={videoPaused}
-            controls={false}
-            repeat={false}
-            onError={(error) => {
-              console.error('❌ Video playback error:', error);
-              setHasError(true);
-            }}
-            onLoad={() => {
-              console.log('✅ Video loaded successfully');
-            }}
-          />
-          
-          {/* ✅ Play/Pause Overlay */}
-          <TouchableOpacity 
-            style={styles.videoOverlay}
-            onPress={() => setVideoPaused(!videoPaused)}
-            activeOpacity={0.8}
-          >
-            {videoPaused && (
-              <View style={styles.playButton}>
-                <Text style={styles.playIcon}>▶</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-
-          {/* ✅ Video Indicator */}
-          <View style={styles.videoIndicator}>
-            <Text style={styles.videoIndicatorText}>🎥 VIDEO</Text>
-          </View>
-        </View>
-      )}
-      
       {/* ✅ DESCRIPTION */}
-      {video.media_narration && (
+      {video.media_narration && video.media_narration !== 'null' && (
         <Text style={styles.videoDescription}>
           {video.media_narration}
         </Text>
       )}
 
-      {/* ✅ VIEW MORE BUTTON */}
-      {video.media_url && (
-        <TouchableOpacity 
-          style={styles.linkButton}
-          onPress={() => Linking.openURL(video.media_url).catch(() => 
-            Alert.alert('Error', 'Could not open the link')
-          )}
-        >
-          <Text style={styles.linkText}>View More</Text>
+      {/* ✅ URL (blue link) */}
+      {hasUrl && (
+        <TouchableOpacity onPress={handleOpenUrl} activeOpacity={0.7}>
+          <Text style={styles.videoUrlText}>{video.media_url}</Text>
         </TouchableOpacity>
       )}
     </View>
@@ -1248,8 +1246,10 @@ const VideoItem = React.memo(({
 });
 
 // MAIN COMPONENT
-const MediaCornerScreen = () => {
-  const [activeTab, setActiveTab] = useState(tabs[0]);
+// ✅ `route` is passed automatically by the bottom-tab navigator and carries
+// { initialTab, tabKey } when opened from the drawer.
+const MediaCornerScreen = ({ route, navigation }) => {
+  const [activeTab, setActiveTab] = useState(() => getInitialTab(route));
   const [mediaData, setMediaData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -1268,6 +1268,39 @@ const MediaCornerScreen = () => {
   const [socialModalVisible, setSocialModalVisible] = useState(false);
   const [socialModalMode, setSocialModalMode] = useState('add'); // 'add' | 'edit'
   const [socialModalItemId, setSocialModalItemId] = useState(null);
+
+  // ✅ NEW: open the tab requested by the drawer (Publications / Development Landscape).
+  // tabKey changes on every drawer tap, so this fires even if the same tab is requested again.
+  useEffect(() => {
+    const t = route?.params?.initialTab;
+    if (t && tabs.includes(t)) {
+      setActiveTab(t);
+    }
+  }, [route?.params?.initialTab, route?.params?.tabKey]);
+
+  // ✅ Drawer click while this screen is already mounted
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('openMediaCornerTab', (t) => {
+      if (tabs.includes(t)) {
+        global.pendingMediaCornerTab = null;
+        setActiveTab(t);
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
+  // ✅ Drawer click that brings this tab into focus
+  useEffect(() => {
+    if (!navigation || !navigation.addListener) return;
+    const unsub = navigation.addListener('focus', () => {
+      const pending = global.pendingMediaCornerTab;
+      if (pending && tabs.includes(pending)) {
+        global.pendingMediaCornerTab = null;
+        setActiveTab(pending);
+      }
+    });
+    return unsub;
+  }, [navigation]);
 
   const checkUserRoleAndPermissions = async () => {
     try {
@@ -1325,10 +1358,13 @@ const MediaCornerScreen = () => {
     initialize();
   }, []);
 
+  // ✅ Fetch whenever the tab changes. Old data is cleared first so one tab's
+  // items never flash on another tab.
   useEffect(() => {
     if (regdMobileNo && userEmail) {
       const mediaType = MEDIA_TYPE_MAP[activeTab];
       if (mediaType) {
+        setMediaData([]);
         fetchMediaData(mediaType);
       }
     }
@@ -1735,7 +1771,10 @@ const MediaCornerScreen = () => {
       );
     }
 
-    if (activeTab === 'Press Meets' || activeTab === 'Past Events') {
+    // ✅ Publications (public), Development Landscape (DL), Press Meets (PM),
+    // Past Events (PE) all share the same list implementation. The media_type
+    // for fetch / add / edit / delete comes from MEDIA_TYPE_MAP[activeTab].
+    if (LIST_TABS.includes(activeTab)) {
       return (
         <>
           {loading ? (
@@ -2248,6 +2287,15 @@ const styles = StyleSheet.create({
     marginTop: 10,
     textAlign: 'left',
     lineHeight: 20,
+    paddingHorizontal: 5,
+  },
+
+  // ✅ Video tab: URL shown as a blue link
+  videoUrlText: {
+    fontSize: 14,
+    color: '#1a73e8',
+    textDecorationLine: 'underline',
+    marginTop: 10,
     paddingHorizontal: 5,
   },
 

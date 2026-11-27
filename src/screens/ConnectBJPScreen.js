@@ -6,7 +6,7 @@ const ConnectBJPScreen = () => {
   return (
     <View style={styles.container}>
       <WebView 
-        source={{ uri: 'https://membership.bjp.org/en/home/login' }}
+        source={{ uri: 'https://btsm.in/registration' }}
         startInLoadingState
       />
     </View>

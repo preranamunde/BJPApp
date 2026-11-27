@@ -15,21 +15,31 @@ const { width } = Dimensions.get('window');
 
 // Select video according to running app flavor
 const getIntroVideo = () => {
-  switch (Config.APP_VARIANT) {
+  const appName = (Config.APP_NAME || '').replace(/\s+/g, '').toLowerCase();
+  const variant = (Config.APP_VARIANT || '').trim().toLowerCase();
 
-    case 'sanjay':
-      return require('../../android/app/src/sanjay/assets/intro.mp4');
+  console.log('APP_NAME:', Config.APP_NAME, '| APP_VARIANT:', Config.APP_VARIANT);
 
-    case 'radhamohan':
-      return require('../../android/app/src/radhamohan/assets/intro.mp4');
-
-    default:
-      return require('../../android/app/src/sanjay/assets/intro.mp4');
+  if (appName.includes('lpsharma') || variant.includes('lpsharma')) {
+    console.log('SELECTED VIDEO: LP SHARMA');
+    return require('../../android/app/src/lpsharma/assets/intro.mp4');
   }
+
+  if (variant === 'sanjay') {
+    console.log('SELECTED VIDEO: SANJAY');
+    return require('../../android/app/src/sanjay/assets/intro.mp4');
+  }
+
+  if (variant === 'radhamohan') {
+    console.log('SELECTED VIDEO: RADHA MOHAN');
+    return require('../../android/app/src/radhamohan/assets/intro.mp4');
+  }
+
+  console.log('VIDEO CONFIGURATION NOT FOUND');
+  return null;
 };
 
 const YouTubeSplash = ({ onComplete }) => {
-
   const videoSource = getIntroVideo();
 
   useEffect(() => {
@@ -43,17 +53,27 @@ const YouTubeSplash = ({ onComplete }) => {
   return (
     <View style={styles.container}>
 
-      <Video
-        source={videoSource}
-        style={styles.video}
-        resizeMode="cover"
-        repeat={true}
-        muted={false}
-        paused={false}
-        onError={(error) => console.log('Video Error:', error)}
-      />
+      {videoSource && (
+        <Video
+          source={videoSource}
+          style={styles.video}
+          resizeMode="contain"
+          repeat={true}
+          muted={false}
+          paused={false}
+          controls={false}
+          onLoad={() => {
+            console.log('INTRO VIDEO LOADED SUCCESSFULLY');
+          }}
+          onError={(error) => {
+            console.log('INTRO VIDEO ERROR:', error);
+          }}
+          onBuffer={(data) => {
+            console.log('INTRO VIDEO BUFFERING:', data);
+          }}
+        />
+      )}
 
-      {/* Skip Button */}
       <TouchableOpacity
         style={styles.skipButton}
         onPress={onComplete}
@@ -66,7 +86,6 @@ const YouTubeSplash = ({ onComplete }) => {
 };
 
 const styles = StyleSheet.create({
-
   container: {
     flex: 1,
     backgroundColor: '#000',
@@ -75,17 +94,20 @@ const styles = StyleSheet.create({
   },
 
   video: {
-    width: width,
-    height: 300,
+    width: width * 0.85,
+    height: 250,
+    alignSelf: 'center',
   },
 
   skipButton: {
     position: 'absolute',
     bottom: 40,
+    alignSelf: 'center',
     backgroundColor: '#fff',
     paddingVertical: 10,
-    paddingHorizontal: 20,
+    paddingHorizontal: 22,
     borderRadius: 25,
+    elevation: 5,
   },
 
   skipText: {
@@ -93,7 +115,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
   },
-
 });
 
 export default YouTubeSplash;

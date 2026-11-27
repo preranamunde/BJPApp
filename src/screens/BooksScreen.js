@@ -6,7 +6,7 @@ const BooksScreen = () => {
   return (
     <View style={styles.container}>
       <WebView
-        source={{ uri: 'https://library.bjp.org/' }}
+        source={{ uri: 'https://egranthalaya.nic.in/' }}
         style={styles.webview}
         startInLoadingState
       />

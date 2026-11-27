@@ -41,7 +41,7 @@ const BottomTabNavigator = () => {
             case 'Upcoming Events':
               iconName = 'event';
               break;
-            case 'Join BJP':
+            case 'Join BTSM':
               iconName = 'connect-without-contact';
               break;
           }
@@ -83,7 +83,7 @@ const BottomTabNavigator = () => {
       <Tab.Screen name="Samvad" component={SamvadScreen} />
       <Tab.Screen name="Media Corner" component={MediaCornerScreen} />
       <Tab.Screen name="Upcoming Events" component={UpcomingEventsScreen} />
-      <Tab.Screen name="Join BJP" component={ConnectBJPScreen} />
+      <Tab.Screen name="Join BTSM" component={ConnectBJPScreen} />
     </Tab.Navigator>
   );
 };

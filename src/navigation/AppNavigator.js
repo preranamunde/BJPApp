@@ -98,7 +98,7 @@ const AppNavigator = () => {
       <Stack.Screen name="DetailedFormScreen" component={DetailedFormScreen}/>
       <Stack.Screen name="ChangePassword" component={ChangePasswordScreen}/>
       <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen}/>
-      <Stack.Screen name="PartyUpdates" component={PartyUpdatesScreen}/>
+      <Stack.Screen name="BTSMUpdates" component={PartyUpdatesScreen}/>
       <Stack.Screen name="Feedback" component={FeedbackScreen}/>
       <Stack.Screen
   name="Notifications"

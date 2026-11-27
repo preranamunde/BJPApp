@@ -1,6 +1,3 @@
-// ✅ FIXED VERSION - FeedbackDetailsScreen.js
-// Key fix: Correctly handle the API response structure where data is an object, not nested
-
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -14,8 +11,90 @@ import {
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import EncryptedStorage from 'react-native-encrypted-storage';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import ConfigService from '../services/ConfigService';
 import ApiService from '../services/ApiService';
+
+// ---------------------------------------------------------------------------
+// Helpers for loading the attachment image
+// ---------------------------------------------------------------------------
+
+// "uploads\\feedback\\uf_attachment-123.png" / "http://x/y/uf_attachment-123.png?abc"
+// -> "uf_attachment-123.png"
+const extractFileName = (value) => {
+  if (!value) return '';
+  let v = String(value).trim().split('?')[0].split('#')[0];
+  v = v.replace(/\\/g, '/');
+  const parts = v.split('/');
+  const last = parts[parts.length - 1] || '';
+  try {
+    return decodeURIComponent(last);
+  } catch (e) {
+    return last;
+  }
+};
+
+const guessMimeFromName = (name) => {
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  switch (ext) {
+    case 'png':
+      return 'image/png';
+    case 'gif':
+      return 'image/gif';
+    case 'webp':
+      return 'image/webp';
+    case 'jpg':
+    case 'jpeg':
+    default:
+      return 'image/jpeg';
+  }
+};
+
+// Fix localhost / LAN / double port / ngrok port / relative paths
+const normalizeAttachmentUrl = async (rawUrl) => {
+  const baseUrl = await ConfigService.getBaseUrl();
+  let url = String(rawUrl).trim().replace(/\\/g, '/');
+
+  if (/^https?:\/\//i.test(url)) {
+    // :5000:5000 -> :5000
+    url = url.replace(/(https?:\/\/[^/:]+):(\d+):(\d+)/, '$1:$3');
+
+    // localhost / LAN / emulator host -> configured base URL
+    if (/^https?:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2|192\.168\.[\d.]+)(:\d+)?/i.test(url)) {
+      url = url.replace(/^https?:\/\/[^/]+/i, baseUrl);
+    }
+
+    // ngrok URLs never use a port
+    if (url.includes('ngrok-free.app') || url.includes('ngrok-free.dev')) {
+      url = url.replace(/(ngrok-free\.(?:app|dev)):\d+/, '$1');
+    }
+  } else {
+    // relative path such as "uploads/feedback/abc.png"
+    url = `${baseUrl}/${url.replace(/^\/+/, '')}`;
+  }
+
+  return url;
+};
+
+const blobToDataUri = (blob, fallbackMime) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (!reader.result) {
+        reject(new Error('Empty FileReader result'));
+        return;
+      }
+      let result = String(reader.result);
+      // Some RN versions return "data:application/octet-stream;base64,..." or "data:;base64,..."
+      // which Image can fail to render, so force a proper image mime type.
+      if (!/^data:image\//i.test(result)) {
+        result = result.replace(/^data:[^;,]*/, `data:${fallbackMime}`);
+      }
+      resolve(result);
+    };
+    reader.onerror = (e) => reject(e);
+    reader.readAsDataURL(blob);
+  });
 
 const FeedbackDetailsScreen = ({ route, navigation }) => {
   const { feedbackId, ownerMobile, userEmail } = route.params;
@@ -23,33 +102,31 @@ const FeedbackDetailsScreen = ({ route, navigation }) => {
   const [feedbackData, setFeedbackData] = useState(null);
   const [imageUri, setImageUri] = useState(null);
   const [imageLoading, setImageLoading] = useState(false);
-  
 
   useEffect(() => {
     fetchFeedbackDetails();
   }, []);
 
- const fetchFeedbackDetails = async () => {
+  const fetchFeedbackDetails = async () => {
     try {
       console.log('📥 === FETCHING FEEDBACK DETAILS ===');
       console.log('Feedback ID:', feedbackId);
-      
-
       console.log('Owner Mobile:', ownerMobile);
       console.log('User Email:', userEmail);
 
       const baseUrl = await ConfigService.getBaseUrl();
       const searchUrl = `${baseUrl}/api/userfeedback/search`;
-      
-      const queryParams = `leader_regd_mobile_no=${ownerMobile}&user_email_id=${userEmail}&uf_case_no=${feedbackId}`;
-      
+
+      const queryParams =
+        `leader_regd_mobile_no=${encodeURIComponent(ownerMobile)}` +
+        `&user_email_id=${encodeURIComponent(userEmail)}` +
+        `&uf_case_no=${encodeURIComponent(feedbackId)}`;
+
       console.log('🔗 Full URL:', `${searchUrl}?${queryParams}`);
 
       const result = await ApiService.authGet(`${searchUrl}?${queryParams}`);
 
       console.log('📥 Full API Response:', JSON.stringify(result, null, 2));
-      console.log('📥 API Response Status:', result.success);
-      console.log('📥 API Response Status Code:', result.status);
 
       if (!result) {
         throw new Error('No response from server');
@@ -63,63 +140,61 @@ const FeedbackDetailsScreen = ({ route, navigation }) => {
 
       // Check both result.data and result.data.data
       let feedbackItem = null;
-      
+
       if (result.data) {
-        console.log('📋 result.data type:', typeof result.data);
-        console.log('📋 result.data keys:', Object.keys(result.data));
-        console.log('📋 result.data content:', JSON.stringify(result.data, null, 2));
-        
-        // Check if data is nested
         if (result.data.data) {
-          console.log('📋 Found nested data');
           feedbackItem = result.data.data;
         } else {
-          console.log('📋 Using direct data');
           feedbackItem = result.data;
         }
+      }
+
+      // Some APIs return an array
+      if (Array.isArray(feedbackItem)) {
+        feedbackItem = feedbackItem[0];
       }
 
       if (!feedbackItem) {
         throw new Error('No feedback data in response');
       }
 
-      console.log('📋 Feedback item type:', typeof feedbackItem);
       console.log('📋 Feedback item keys:', Object.keys(feedbackItem));
-      console.log('📋 Feedback item:', JSON.stringify(feedbackItem, null, 2));
 
       // Validate the feedback item has required fields
       if (!feedbackItem.uf_case_no && !feedbackItem._id) {
         console.error('❌ Invalid data structure');
-        console.error('❌ Available fields:', Object.keys(feedbackItem));
         throw new Error(`Invalid feedback data. Fields: ${Object.keys(feedbackItem).join(', ')}`);
       }
 
-      console.log('✅ Processing feedback data');
+      const attachment = feedbackItem.uf_attachment_url || feedbackItem.uf_attachment || null;
 
-      // Map the data
       const mappedData = {
         caseNo: feedbackItem.uf_case_no || feedbackId,
         type: feedbackItem.uf_type || 'feedback',
         subject: feedbackItem.uf_subject || 'No subject',
         description: feedbackItem.uf_desc || 'No description',
         status: getStatusLabel(feedbackItem.uf_status),
-        createdAt: feedbackItem.createdAt ? new Date(feedbackItem.createdAt).toLocaleDateString('en-GB', {
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit'
-        }) : 'N/A',
-        updatedAt: feedbackItem.updatedAt ? new Date(feedbackItem.updatedAt).toLocaleDateString('en-GB', {
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit'
-        }) : 'N/A',
+        createdAt: feedbackItem.createdAt
+          ? new Date(feedbackItem.createdAt).toLocaleDateString('en-GB', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+          : 'N/A',
+        updatedAt: feedbackItem.updatedAt
+          ? new Date(feedbackItem.updatedAt).toLocaleDateString('en-GB', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+          : 'N/A',
         actionComments: feedbackItem.uf_action_taken_comments || 'No action taken yet',
         updatedBy: feedbackItem.updated_by || 'N/A',
-        attachmentUrl: feedbackItem.uf_attachment_url || null,
+        attachmentUrl: attachment,
       };
 
       console.log('✅ Mapped Data:', JSON.stringify(mappedData, null, 2));
@@ -127,33 +202,31 @@ const FeedbackDetailsScreen = ({ route, navigation }) => {
       setFeedbackData(mappedData);
 
       // Load image if exists
-      if (feedbackItem.uf_attachment_url) {
-        console.log('📎 Loading attachment:', feedbackItem.uf_attachment_url);
-        loadAttachmentImage(feedbackItem.uf_attachment_url);
+      if (attachment) {
+        console.log('📎 Loading attachment:', attachment);
+        loadAttachmentImage(attachment);
       }
 
       console.log('✅ Feedback details loaded successfully');
-
     } catch (error) {
       console.error('❌ Error fetching feedback details:', error);
       console.error('❌ Error message:', error.message);
-      console.error('❌ Error stack:', error.stack);
-      
+
       Alert.alert(
-        'Error', 
+        'Error',
         `Failed to load feedback details\n\nError: ${error.message}`,
         [
-          { 
-            text: 'Go Back', 
-            onPress: () => navigation.goBack() 
+          {
+            text: 'Go Back',
+            onPress: () => navigation.goBack(),
           },
           {
             text: 'Retry',
             onPress: () => {
               setLoading(true);
               fetchFeedbackDetails();
-            }
-          }
+            },
+          },
         ]
       );
     } finally {
@@ -161,88 +234,113 @@ const FeedbackDetailsScreen = ({ route, navigation }) => {
     }
   };
 
- const loadAttachmentImage = async (attachmentUrl) => {
-  setImageLoading(true);
-  
-  try {
-    let mediaUrl = attachmentUrl;
-    
-    // ✅ FIX DOUBLE PORT IN LOCALHOST URLs (ADD THIS)
-    if (mediaUrl.includes('localhost') || mediaUrl.includes('192.168.')) {
-      // Remove double port like :5000:5000 -> :5000
-      mediaUrl = mediaUrl.replace(/:(\d+):(\d+)/, ':$1');
-      console.log('🔄 Fixed localhost double port:', mediaUrl);
-    }
-    
-    // Fix localhost URLs
-    if (mediaUrl.includes('localhost:5000') || mediaUrl.includes('localhost:')) {
+  const loadAttachmentImage = async (attachmentUrl) => {
+    setImageLoading(true);
+    setImageUri(null);
+
+    try {
       const baseUrl = await ConfigService.getBaseUrl();
-      mediaUrl = mediaUrl.replace(/http:\/\/localhost:\d+/, baseUrl);
-      console.log('🔄 Fixed localhost URL:', mediaUrl);
-    }
-    
-    // ✅ FIX NGROK URLs - Remove port number from ngrok URLs
-    if (mediaUrl.includes('ngrok-free.app') || mediaUrl.includes('ngrok-free.dev')) {
-      // Remove any port number from ngrok URL
-      mediaUrl = mediaUrl.replace(/ngrok-free\.app:\d+/, 'ngrok-free.app');
-      mediaUrl = mediaUrl.replace(/ngrok-free\.dev:\d+/, 'ngrok-free.dev');
-      console.log('🔄 Fixed ngrok URL (removed port):', mediaUrl);
-    }
-    
-    console.log('📥 Loading attachment from:', mediaUrl);
-    
-    const appKey = await EncryptedStorage.getItem('APP_KEY');
-    const accessToken = await EncryptedStorage.getItem('accessToken');
-    
-    const response = await fetch(mediaUrl, {
-      method: 'GET',
-      headers: {
-        'x-app-key': appKey || '',
-        'Authorization': `Bearer ${accessToken || ''}`,
-        'ngrok-skip-browser-warning': 'true',
-        'Accept': 'image/*',
-      },
-    });
 
-    console.log('📥 Image response status:', response.status);
+      // ---- Auth (same storage keys as ApiService) ----
+      const accessToken =
+        (await AsyncStorage.getItem('jwt_token')) ||
+        (await AsyncStorage.getItem('userAccessToken')) ||
+        (await EncryptedStorage.getItem('ACCESS_TOKEN')) ||
+        (await EncryptedStorage.getItem('accessToken'));
+      const appKey = await EncryptedStorage.getItem('APP_KEY');
 
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    }
+      console.log('🔐 Auth check for image:', {
+        hasToken: !!accessToken,
+        hasAppKey: !!appKey,
+      });
 
-    const blob = await response.blob();
-    
-    // ✅ Check if blob is valid
-    if (!blob || blob.size === 0) {
-      throw new Error('Empty or invalid image data');
-    }
-    
-    const reader = new FileReader();
-    
-    reader.onloadend = () => {
-      if (reader.result) {
-        setImageUri(reader.result);
+      if (!appKey || !accessToken) {
+        console.error('❌ Missing authentication credentials for image');
         setImageLoading(false);
+        return;
+      }
+
+      // ---- Build candidate URLs ----
+      const candidates = [];
+      const fileName = extractFileName(attachmentUrl);
+
+      // 1) Same endpoint Postman uses:
+      //    GET /api/userfeedback/attachment/?leader_regd_mobile_no=..&user_email_id=..&uf_attachment=<file>
+      const alreadyAttachmentEndpoint = String(attachmentUrl).includes('/api/userfeedback/attachment');
+      if (!alreadyAttachmentEndpoint && fileName && ownerMobile && userEmail) {
+        candidates.push(
+          `${baseUrl}/api/userfeedback/attachment/` +
+            `?leader_regd_mobile_no=${encodeURIComponent(ownerMobile)}` +
+            `&user_email_id=${encodeURIComponent(userEmail)}` +
+            `&uf_attachment=${encodeURIComponent(fileName)}`
+        );
+      }
+
+      // 2) The URL exactly as the API returned it (normalized)
+      const normalized = await normalizeAttachmentUrl(attachmentUrl);
+      if (!candidates.includes(normalized)) {
+        candidates.push(normalized);
+      }
+
+      // ---- Try each candidate until one returns an image ----
+      let loadedUri = null;
+
+      for (const mediaUrl of candidates) {
+        try {
+          console.log('📥 Loading attachment from:', mediaUrl);
+
+          const response = await fetch(mediaUrl, {
+            method: 'GET',
+            headers: {
+              'x-app-key': appKey,
+              Authorization: `Bearer ${accessToken}`,
+              'ngrok-skip-browser-warning': 'true',
+              Accept: 'image/*',
+            },
+          });
+
+          console.log('📥 Image response status:', response.status);
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+          }
+
+          const contentType = (response.headers.get('content-type') || '').toLowerCase();
+          if (contentType.includes('json') || contentType.includes('html')) {
+            throw new Error(`Not an image (content-type: ${contentType})`);
+          }
+
+          const blob = await response.blob();
+          if (!blob || blob.size === 0) {
+            throw new Error('Empty or invalid image data');
+          }
+
+          const fallbackMime = contentType.startsWith('image/')
+            ? contentType.split(';')[0]
+            : guessMimeFromName(fileName);
+
+          loadedUri = await blobToDataUri(blob, fallbackMime);
+          break;
+        } catch (candidateError) {
+          console.warn('⚠️ Candidate failed:', mediaUrl, candidateError.message);
+        }
+      }
+
+      if (loadedUri) {
+        setImageUri(loadedUri);
         console.log('✅ Attachment loaded successfully');
       }
-    };
-    
-    reader.onerror = (error) => {
-      console.error('❌ FileReader error:', error);
+    } catch (error) {
+      console.error('❌ Error loading attachment:', error);
+      console.error('❌ Error message:', error.message);
+    } finally {
       setImageLoading(false);
-    };
-    
-    reader.readAsDataURL(blob);
-    
-  } catch (error) {
-    console.error('❌ Error loading attachment:', error);
-    console.error('❌ Error message:', error.message);
-    setImageLoading(false);
-  }
-};
+    }
+  };
+
   const getStatusLabel = (status) => {
     const statusStr = String(status || '').toLowerCase();
-    switch(statusStr) {
+    switch (statusStr) {
       case 'pending':
         return 'Pending';
       case 'reported':
@@ -259,7 +357,7 @@ const FeedbackDetailsScreen = ({ route, navigation }) => {
   };
 
   const getStatusColor = (status) => {
-    switch(status) {
+    switch (status) {
       case 'Resolved':
         return '#27ae60';
       case 'In Progress':
@@ -288,7 +386,7 @@ const FeedbackDetailsScreen = ({ route, navigation }) => {
         <Text style={styles.errorSubtext}>
           Case No: {feedbackId}
         </Text>
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.retryButton}
           onPress={() => {
             setLoading(true);
@@ -299,7 +397,7 @@ const FeedbackDetailsScreen = ({ route, navigation }) => {
           <Icon name="refresh" size={20} color="#fff" />
           <Text style={styles.retryButtonText}>Retry</Text>
         </TouchableOpacity>
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.backButton}
           onPress={() => navigation.goBack()}
           activeOpacity={0.7}
@@ -314,7 +412,7 @@ const FeedbackDetailsScreen = ({ route, navigation }) => {
     <View style={styles.container}>
       {/* Custom Header */}
       <View style={styles.header}>
-        <TouchableOpacity 
+        <TouchableOpacity
           onPress={() => {
             console.log('🔙 Back button pressed');
             navigation.goBack();
@@ -328,7 +426,7 @@ const FeedbackDetailsScreen = ({ route, navigation }) => {
         <View style={styles.headerRight} />
       </View>
 
-      <ScrollView 
+      <ScrollView
         style={styles.scrollView}
         showsVerticalScrollIndicator={false}
       >
@@ -338,15 +436,15 @@ const FeedbackDetailsScreen = ({ route, navigation }) => {
             <Text style={styles.caseNoLabel}>Case No</Text>
             <Text style={styles.caseNoValue}>{feedbackData.caseNo}</Text>
           </View>
-          
+
           <View style={[
-            styles.typeBadge, 
-            feedbackData.type === 'bug' && styles.bugBadge
+            styles.typeBadge,
+            feedbackData.type === 'bug' && styles.bugBadge,
           ]}>
-            <Icon 
-              name={feedbackData.type === 'feedback' ? 'feedback' : 'report-problem'} 
-              size={18} 
-              color="#fff" 
+            <Icon
+              name={feedbackData.type === 'feedback' ? 'feedback' : 'report-problem'}
+              size={18}
+              color="#fff"
             />
             <Text style={styles.typeText}>
               {feedbackData.type === 'feedback' ? 'Feedback' : 'Bug Report'}
@@ -359,7 +457,7 @@ const FeedbackDetailsScreen = ({ route, navigation }) => {
           <Text style={styles.cardLabel}>Status</Text>
           <View style={[
             styles.statusBadge,
-            { backgroundColor: getStatusColor(feedbackData.status) }
+            { backgroundColor: getStatusColor(feedbackData.status) },
           ]}>
             <Icon name="info-outline" size={18} color="#fff" />
             <Text style={styles.statusText}>{feedbackData.status}</Text>
@@ -409,17 +507,26 @@ const FeedbackDetailsScreen = ({ route, navigation }) => {
               </View>
             ) : imageUri ? (
               <TouchableOpacity activeOpacity={0.9}>
-                <Image 
+                <Image
                   source={{ uri: imageUri }}
                   style={styles.attachmentImage}
                   resizeMode="contain"
+                  onError={(e) => {
+                    console.error('❌ Image rendering error:', e.nativeEvent?.error);
+                    setImageUri(null);
+                  }}
                 />
               </TouchableOpacity>
             ) : (
-              <View style={styles.imageErrorContainer}>
+              <TouchableOpacity
+                style={styles.imageErrorContainer}
+                activeOpacity={0.7}
+                onPress={() => loadAttachmentImage(feedbackData.attachmentUrl)}
+              >
                 <Icon name="broken-image" size={50} color="#bdc3c7" />
                 <Text style={styles.imageErrorText}>Failed to load image</Text>
-              </View>
+                <Text style={styles.imageRetryText}>Tap to retry</Text>
+              </TouchableOpacity>
             )}
           </View>
         )}
@@ -427,7 +534,7 @@ const FeedbackDetailsScreen = ({ route, navigation }) => {
         {/* Timestamps Card */}
         <View style={styles.card}>
           <Text style={styles.cardLabel}>Timeline</Text>
-          
+
           <View style={styles.timestampRow}>
             <View style={styles.timestampIcon}>
               <Icon name="access-time" size={18} color="#e16e2b" />
@@ -437,7 +544,7 @@ const FeedbackDetailsScreen = ({ route, navigation }) => {
               <Text style={styles.timestampValue}>{feedbackData.createdAt}</Text>
             </View>
           </View>
-          
+
           <View style={[styles.timestampRow, { marginBottom: 0 }]}>
             <View style={styles.timestampIcon}>
               <Icon name="update" size={18} color="#e16e2b" />
@@ -711,6 +818,12 @@ const styles = StyleSheet.create({
     marginTop: 12,
     fontSize: 14,
     color: '#7f8c8d',
+  },
+  imageRetryText: {
+    marginTop: 4,
+    fontSize: 12,
+    color: '#e16e2b',
+    fontWeight: '600',
   },
   timestampRow: {
     flexDirection: 'row',

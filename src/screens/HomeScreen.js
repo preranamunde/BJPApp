@@ -1,4 +1,4 @@
-import React, { useState, useEffect,useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -14,10 +14,8 @@ import {
   ActivityIndicator,
   Dimensions,
   TextInput,
-Button,
-Platform,
-PermissionsAndroid,
-lang,
+  Platform,
+  PermissionsAndroid,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import EncryptedStorage from 'react-native-encrypted-storage';
@@ -27,17 +25,16 @@ import ConfigService from '../services/ConfigService';
 import ApiService from '../services/ApiService';
 import NotificationIcon from '../components/NotificationIcon';
 
-import { getCurrentUserRole,checkIfCurrentUserIsAdmin } from '../../App';
+import { getCurrentUserRole, checkIfCurrentUserIsAdmin } from '../../App';
 import { launchImageLibrary } from 'react-native-image-picker';
-import messaging from '@react-native-firebase/messaging';
-import crashlytics from '@react-native-firebase/crashlytics';
 import { useTranslation } from '../context/TranslationContext';
 import TranslatableText from '../components/TranslatableText';
-import Clipboard from '@react-native-clipboard/clipboard';
 
 const { width } = Dimensions.get('window');
 
-// ✅ Three Dot Menu Component (same as MediaCornerScreen)
+const DISCLAIMER_URL = 'https://www.nutantek.com/disclaimer/sanjayjaiswalapp.html';
+
+// Three Dot Menu Component (same as MediaCornerScreen)
 const ThreeDotMenu = ({ visible, position, onEdit, onDelete, onDismiss }) => {
   if (!visible) return null;
 
@@ -48,16 +45,16 @@ const ThreeDotMenu = ({ visible, position, onEdit, onDelete, onDismiss }) => {
       animationType="none"
       onRequestClose={onDismiss}
     >
-      <TouchableOpacity 
-        style={styles.dropdownOverlay} 
-        activeOpacity={1} 
+      <TouchableOpacity
+        style={styles.dropdownOverlay}
+        activeOpacity={1}
         onPress={onDismiss}
       >
         <View style={[styles.dropdownMenu, {
           top: position.y,
           left: position.x - 120,
         }]}>
-          <TouchableOpacity 
+          <TouchableOpacity
             style={styles.dropdownItem}
             onPress={onEdit}
             activeOpacity={0.7}
@@ -65,10 +62,10 @@ const ThreeDotMenu = ({ visible, position, onEdit, onDelete, onDismiss }) => {
             <Text style={styles.dropdownItemIcon}>✏️</Text>
             <Text style={styles.dropdownItemText}>Edit</Text>
           </TouchableOpacity>
-          
+
           <View style={styles.dropdownSeparator} />
-          
-          <TouchableOpacity 
+
+          <TouchableOpacity
             style={[styles.dropdownItem, styles.dropdownDeleteItem]}
             onPress={onDelete}
             activeOpacity={0.7}
@@ -82,14 +79,13 @@ const ThreeDotMenu = ({ visible, position, onEdit, onDelete, onDismiss }) => {
   );
 };
 
-// ✅ Edit Modal Component for Home Media
-// ✅ Edit Modal Component for Home Media (Images Only)
+// Edit Modal Component for Home Media (Images Only)
 const EditHomeMediaModal = ({ visible, item, onClose, onSave }) => {
   const [selectedImage, setSelectedImage] = useState(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (item) { 
+    if (item) {
       setSelectedImage(null);
     }
   }, [item]);
@@ -154,11 +150,9 @@ const EditHomeMediaModal = ({ visible, item, onClose, onSave }) => {
             </TouchableOpacity>
           </View>
 
-       
-
           <ScrollView style={styles.modalContent}>
             <Text style={styles.label}>Image</Text>
-            <TouchableOpacity 
+            <TouchableOpacity
               style={styles.imagePickerButton}
               onPress={handlePickImage}
             >
@@ -170,8 +164,8 @@ const EditHomeMediaModal = ({ visible, item, onClose, onSave }) => {
 
             {selectedImage && (
               <View style={styles.selectedImagePreview}>
-                <Image 
-                  source={{ uri: selectedImage.uri }} 
+                <Image
+                  source={{ uri: selectedImage.uri }}
                   style={styles.previewImage}
                   resizeMode="cover"
                 />
@@ -183,14 +177,14 @@ const EditHomeMediaModal = ({ visible, item, onClose, onSave }) => {
           </ScrollView>
 
           <View style={styles.modalFooter}>
-            <TouchableOpacity 
+            <TouchableOpacity
               style={[styles.modalButton, styles.cancelButton]}
               onPress={onClose}
             >
               <Text style={styles.cancelButtonText}>Cancel</Text>
             </TouchableOpacity>
-            
-            <TouchableOpacity 
+
+            <TouchableOpacity
               style={[styles.modalButton, styles.saveButton]}
               onPress={handleSave}
               disabled={saving}
@@ -274,7 +268,7 @@ const AddHomeMediaModal = ({ visible, onClose, onSave }) => {
 
           <ScrollView style={styles.modalContent}>
             <Text style={styles.label}>Select Image *</Text>
-            <TouchableOpacity 
+            <TouchableOpacity
               style={styles.imagePickerButton}
               onPress={handlePickImage}
             >
@@ -286,8 +280,8 @@ const AddHomeMediaModal = ({ visible, onClose, onSave }) => {
 
             {selectedImage && (
               <View style={styles.selectedImagePreview}>
-                <Image 
-                  source={{ uri: selectedImage.uri }} 
+                <Image
+                  source={{ uri: selectedImage.uri }}
                   style={styles.previewImage}
                   resizeMode="cover"
                 />
@@ -299,14 +293,14 @@ const AddHomeMediaModal = ({ visible, onClose, onSave }) => {
           </ScrollView>
 
           <View style={styles.modalFooter}>
-            <TouchableOpacity 
+            <TouchableOpacity
               style={[styles.modalButton, styles.cancelButton]}
               onPress={onClose}
             >
               <Text style={styles.cancelButtonText}>Cancel</Text>
             </TouchableOpacity>
-            
-            <TouchableOpacity 
+
+            <TouchableOpacity
               style={[styles.modalButton, styles.saveButton]}
               onPress={handleSave}
               disabled={saving}
@@ -324,7 +318,7 @@ const AddHomeMediaModal = ({ visible, onClose, onSave }) => {
   );
 };
 
-// ✅ NEW: Add Latest News Modal Component
+// Add Latest News Modal Component
 const AddLatestNewsModal = ({ visible, onClose, onSave }) => {
   const [header, setHeader] = useState('');
   const [description, setDescription] = useState('');
@@ -410,14 +404,14 @@ const AddLatestNewsModal = ({ visible, onClose, onSave }) => {
           </ScrollView>
 
           <View style={styles.modalFooter}>
-            <TouchableOpacity 
+            <TouchableOpacity
               style={[styles.modalButton, styles.cancelButton]}
               onPress={onClose}
             >
               <Text style={styles.cancelButtonText}>Cancel</Text>
             </TouchableOpacity>
-            
-            <TouchableOpacity 
+
+            <TouchableOpacity
               style={[styles.modalButton, styles.saveButton]}
               onPress={handleSave}
               disabled={saving}
@@ -435,7 +429,7 @@ const AddLatestNewsModal = ({ visible, onClose, onSave }) => {
   );
 };
 
-// ✅ Edit Modal Component for News Items
+// Edit Modal Component for News Items
 const EditNewsModal = ({ visible, item, onClose, onSave }) => {
   const [header, setHeader] = useState('');
   const [narration, setNarration] = useState('');
@@ -528,14 +522,14 @@ const EditNewsModal = ({ visible, item, onClose, onSave }) => {
           </ScrollView>
 
           <View style={styles.modalFooter}>
-            <TouchableOpacity 
+            <TouchableOpacity
               style={[styles.modalButton, styles.cancelButton]}
               onPress={onClose}
             >
               <Text style={styles.cancelButtonText}>Cancel</Text>
             </TouchableOpacity>
-            
-            <TouchableOpacity 
+
+            <TouchableOpacity
               style={[styles.modalButton, styles.saveButton]}
               onPress={handleSave}
               disabled={saving}
@@ -553,13 +547,13 @@ const EditNewsModal = ({ visible, item, onClose, onSave }) => {
   );
 };
 
-// ✅ Updated HomeMediaImage Component with Edit/Delete
-const HomeMediaImage = React.memo(({ 
-  item, 
-  index, 
+// HomeMediaImage Component with Edit/Delete
+const HomeMediaImage = React.memo(({
+  item,
+  index,
   memberId,
   onEdit,
-  onDelete, 
+  onDelete,
   isAdmin
 }) => {
   const [imageUri, setImageUri] = useState(null);
@@ -570,28 +564,28 @@ const HomeMediaImage = React.memo(({
 
   useEffect(() => {
     let mounted = true;
-    
+
     const loadHomeImage = async () => {
       if (!item.media_file) {
         console.log('⚠️ No media_file for item:', item._id);
         setImageLoading(false);
         return;
       }
-      
+
       setImageLoading(true);
       setImageError(false);
-      
+
       try {
         const currentUserInfo = await getCurrentUserRole();
         const userEmailId = currentUserInfo.loggedin_email || '';
-        
+
         let mediaUrl = item.media_file;
-        
+
         if (mediaUrl.startsWith('http://') || mediaUrl.startsWith('https://')) {
           if (mediaUrl.includes('ngrok-free.app:')) {
             mediaUrl = mediaUrl.replace(/:(\d+)\//, '/');
           }
-          
+
           if (mediaUrl.includes('localhost:5000') || mediaUrl.includes('localhost:')) {
             const baseUrl = await ConfigService.getBaseUrl();
             mediaUrl = mediaUrl.replace(/http:\/\/localhost:\d+/, baseUrl);
@@ -601,13 +595,13 @@ const HomeMediaImage = React.memo(({
           const cleanMediaFile = mediaUrl.replace(/^[\\\/]+/, '');
           const encodedMediaFile = encodeURIComponent(cleanMediaFile);
           const encodedEmail = encodeURIComponent(userEmailId);
-          
+
           mediaUrl = `${baseUrl}/api/mediacorner/asset/?leader_regd_mobile_no=${memberId}&user_email_id=${encodedEmail}&media_file=${encodedMediaFile}`;
         }
-        
+
         const appKey = await EncryptedStorage.getItem('APP_KEY');
         const accessToken = await EncryptedStorage.getItem('accessToken');
-        
+
         const response = await fetch(mediaUrl, {
           method: 'GET',
           headers: {
@@ -624,14 +618,14 @@ const HomeMediaImage = React.memo(({
 
         const blob = await response.blob();
         const reader = new FileReader();
-        
+
         reader.onloadend = () => {
           if (mounted) {
             setImageUri(reader.result);
             setImageLoading(false);
           }
         };
-        
+
         reader.onerror = (error) => {
           console.error('❌ FileReader error:', error);
           if (mounted) {
@@ -639,9 +633,9 @@ const HomeMediaImage = React.memo(({
             setImageLoading(false);
           }
         };
-        
+
         reader.readAsDataURL(blob);
-        
+
       } catch (error) {
         console.error('❌ Error loading Home image:', error);
         if (mounted) {
@@ -650,9 +644,9 @@ const HomeMediaImage = React.memo(({
         }
       }
     };
-    
+
     loadHomeImage();
-    
+
     return () => {
       mounted = false;
     };
@@ -676,8 +670,8 @@ const HomeMediaImage = React.memo(({
       'Are you sure you want to delete this item?',
       [
         { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Yes', 
+        {
+          text: 'Yes',
           onPress: () => onDelete(item),
           style: 'destructive'
         }
@@ -687,9 +681,9 @@ const HomeMediaImage = React.memo(({
 
   return (
     <View style={styles.homeMediaItem}>
-      {/* ✅ Three Dot Menu Button - Only show for admin */}
+      {/* Three Dot Menu Button - Only show for admin */}
       {isAdmin && (
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.homeMediaMenuButton}
           onPress={handleMenuPress}
           activeOpacity={0.7}
@@ -719,7 +713,7 @@ const HomeMediaImage = React.memo(({
         </View>
       )}
 
-      {/* ✅ CLICKABLE IMAGE - Opens media_url when tapped */}
+      {/* CLICKABLE IMAGE - Opens media_url when tapped */}
       {!imageLoading && !imageError && imageUri && (
         <TouchableOpacity
           activeOpacity={0.8}
@@ -734,9 +728,9 @@ const HomeMediaImage = React.memo(({
             }
           }}
         >
-          <Image 
+          <Image
             source={{ uri: imageUri }}
-            style={styles.homeMediaImage} 
+            style={styles.homeMediaImage}
             resizeMode="cover"
           />
         </TouchableOpacity>
@@ -756,259 +750,160 @@ const HomeScreen = ({ navigation }) => {
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
   const [editNewsModalVisible, setEditNewsModalVisible] = useState(false);
-const [selectedNewsItem, setSelectedNewsItem] = useState(null);
-const [newsMenuVisible, setNewsMenuVisible] = useState(false);
-const [newsMenuPosition, setNewsMenuPosition] = useState({ x: 0, y: 0 });
-const [isAdmin, setIsAdmin] = useState(false);
+  const [selectedNewsItem, setSelectedNewsItem] = useState(null);
+  const [newsMenuVisible, setNewsMenuVisible] = useState(false);
+  const [newsMenuPosition, setNewsMenuPosition] = useState({ x: 0, y: 0 });
+  const [isAdmin, setIsAdmin] = useState(false);
   const [userRole, setUserRole] = useState('user');
   const [isLoggedIn, setIsLoggedIn] = useState(false);
-  // ADD THIS LINE with your other state declarations:
-const [addMediaModalVisible, setAddMediaModalVisible] = useState(false);
-// Add these state/ref declarations with your other useState
-const scrollViewRef = useRef(null);
-const [currentBannerIndex, setCurrentBannerIndex] = useState(0);
-const autoScrollInterval = useRef(null);
-// Add this with your other state declarations (around line 215-220)
-const [latestNewsData, setLatestNewsData] = useState([]);
-const [newsLoading, setNewsLoading] = useState(false);
-// Add with other useState declarations
-const [clientAppName, setClientAppName] = useState('Leader App');
+  const [addMediaModalVisible, setAddMediaModalVisible] = useState(false);
+  const scrollViewRef = useRef(null);
+  const [currentBannerIndex, setCurrentBannerIndex] = useState(0);
+  const autoScrollInterval = useRef(null);
+  const [latestNewsData, setLatestNewsData] = useState([]);
+  const [newsLoading, setNewsLoading] = useState(false);
+  const [clientAppName, setClientAppName] = useState('Leader App');
 
-// ✅ NEW: track which "respond" (custom_text) button is currently submitting
-const [respondingNewsId, setRespondingNewsId] = useState(null);
+  // track which "respond" (custom_text) button is currently submitting
+  const [respondingNewsId, setRespondingNewsId] = useState(null);
 
-// ✅ NEW: track which LN items have already been successfully responded to,
-// so the "respond" button can be hidden for them without waiting on a refetch.
-const [respondedNewsIds, setRespondedNewsIds] = useState(new Set());
+  // track which LN items have already been successfully responded to,
+  // so the "respond" button can be hidden for them without waiting on a refetch.
+  const [respondedNewsIds, setRespondedNewsIds] = useState(new Set());
 
-// ✅ NEW: refs for auto-scrolling the main page down to the Latest News section on login
-const mainScrollViewRef = useRef(null);
-const newsSectionY = useRef(0);
+  // refs for auto-scrolling the main page down to the Latest News section on login
+  const mainScrollViewRef = useRef(null);
+  const newsSectionY = useRef(0);
 
-const { 
-  currentLanguage, 
-  changeLanguage, 
-  isTranslating, 
-  setIsTranslating,
-  availableLanguages 
-} = useTranslation();
+  const {
+    currentLanguage,
+    changeLanguage,
+    isTranslating,
+    setIsTranslating,
+    availableLanguages
+  } = useTranslation();
 
-const [isLanguageModalVisible, setIsLanguageModalVisible] = useState(false);
-const [addNewsModalVisible, setAddNewsModalVisible] = useState(false);
+  const [isLanguageModalVisible, setIsLanguageModalVisible] = useState(false);
+  const [addNewsModalVisible, setAddNewsModalVisible] = useState(false);
 
-const fontSize = 16;
-// Add this AFTER the useTranslation hook (around line 230)
+  const fontSize = 16;
 
+  const checkAdminRole = async () => {
+    try {
+      const adminCheck = await checkIfCurrentUserIsAdmin();
+      const currentRole = await getCurrentUserRole();
 
-  // ✅ ADD THIS ADMIN CHECK FUNCTION
-const checkAdminRole = async () => {
-  try {
-    console.log('🔍 === CHECKING ADMIN ROLE IN HOME SCREEN ===');
-    
-    // Use the enhanced function from App.js
-    const adminCheck = await checkIfCurrentUserIsAdmin();
-    const currentRole = await getCurrentUserRole();
-    
-    console.log('👤 Current User Role Info:', currentRole);
-    console.log('👑 Admin Check Result:', adminCheck);
-    
-    setIsAdmin(adminCheck.isAdmin);
-    setUserRole(currentRole.userRole);
-    setIsLoggedIn(currentRole.isLoggedIn);
-    
-    console.log('✅ Role check completed:', {
-      isAdmin: adminCheck.isAdmin,
-      userRole: currentRole.userRole,
-      isLoggedIn: currentRole.isLoggedIn,
-    });
-    
-    return adminCheck.isAdmin;
-    
-  } catch (error) {
-    console.error('❌ Error checking admin role:', error);
-    setIsAdmin(false);
-    setUserRole('user');
-    setIsLoggedIn(false);
-    return false;
-  }
-};
+      setIsAdmin(adminCheck.isAdmin);
+      setUserRole(currentRole.userRole);
+      setIsLoggedIn(currentRole.isLoggedIn);
+
+      return adminCheck.isAdmin;
+
+    } catch (error) {
+      console.error('❌ Error checking admin role:', error);
+      setIsAdmin(false);
+      setUserRole('user');
+      setIsLoggedIn(false);
+      return false;
+    }
+  };
 
   useEffect(() => {
     initializeHomeMedia();
   }, []);
 
-
-useEffect(() => {
-  const testTranslationModule = async () => {
-    console.log('🧪 Testing Translation Module in HomeScreen...');
-    
-    try {
-      const TranslationService = (await import('../services/TranslationService')).default;
-      
-      // Test translation
-      const result = await TranslationService.testTranslation();
-      
-      if (result.success) {
-        console.log(`✅ Translation test passed: ${result.translated}`);
-        // Don't show Alert in production, only log
-      } else {
-        console.log('⚠️ Translation test failed:', result.error);
-      }
-    } catch (error) {
-      console.error('❌ Test error:', error);
-    }
-  };
-
-  // Run test after 3 seconds (only in development)
-  if (__DEV__) {
-    const timer = setTimeout(testTranslationModule, 3000);
-    return () => clearTimeout(timer);
-  }
-}, []);
-
-useEffect(() => {
-  const showFCMToken = async () => {
-    try {
-      // Get FCM token
-      const fcmToken = await messaging().getToken();
-
-      if (fcmToken) {
-        console.log('🔑 FCM Token:', fcmToken);
-
-        // Show in Alert Dialog
-        Alert.alert(
-          '🔔 FCM Token Ready',
-          `Your device token:\n\n${fcmToken}\n\nCopy this token to send notifications from Firebase Console.`,
-          [
-            {
-              text: 'Copy Token',
-              onPress: () => {
-                // ✅ Actually copies the token to the device clipboard
-                Clipboard.setString(fcmToken);
-                console.log('✅ Token copied to clipboard:', fcmToken);
-                Alert.alert('Copied!', 'FCM token copied to clipboard. You can now paste it anywhere.');
-              }
-            },
-            { text: 'OK' }
-          ]
-        );
-      }
-    } catch (error) {
-      console.error('❌ Error getting FCM token:', error);
-      Alert.alert('Error', 'Could not get FCM token: ' + error.message);
-    }
-  };
-
-  // Show token after 3 seconds (when app is ready)
-  setTimeout(() => {
-    showFCMToken();
-  }, 3000);
-}, []);
-
-// ✅ Auto-scroll effect for banners (only for non-admin users)
-useEffect(() => {
-  // Only auto-scroll if user is NOT admin and has banner data
-  if (!isAdmin && homeMediaData && homeMediaData.length > 1 && !homeMediaLoading) {
-    // Clear any existing interval
-    if (autoScrollInterval.current) {
-      clearInterval(autoScrollInterval.current);
-    }
-
-    // Start auto-scroll interval (every 3 seconds)
-    autoScrollInterval.current = setInterval(() => {
-      setCurrentBannerIndex((prevIndex) => {
-        const nextIndex = (prevIndex + 1) % homeMediaData.length;
-        
-        // Scroll to next banner
-        if (scrollViewRef.current) {
-          scrollViewRef.current.scrollTo({
-            x: nextIndex * (330 + 15), // banner width + margin
-            animated: true,
-          });
-        }
-        
-        return nextIndex;
-      });
-    }, 3000); // Change banner every 3 seconds
-
-    // Cleanup interval on unmount or when dependencies change
-    return () => {
+  // Auto-scroll effect for banners (only for non-admin users)
+  useEffect(() => {
+    if (!isAdmin && homeMediaData && homeMediaData.length > 1 && !homeMediaLoading) {
       if (autoScrollInterval.current) {
         clearInterval(autoScrollInterval.current);
       }
-    };
-  }
-}, [isAdmin, homeMediaData, homeMediaLoading]);
 
-// ✅ NEW: Auto-scroll the main page down to the Latest News section once
-// the user is logged in and both home media + news data have finished loading.
-useEffect(() => {
-  if (isLoggedIn && !homeMediaLoading && !newsLoading) {
-    const scrollTimer = setTimeout(() => {
-      if (mainScrollViewRef.current && newsSectionY.current > 0) {
-        mainScrollViewRef.current.scrollTo({
-          y: newsSectionY.current,
-          animated: true,
+      autoScrollInterval.current = setInterval(() => {
+        setCurrentBannerIndex((prevIndex) => {
+          const nextIndex = (prevIndex + 1) % homeMediaData.length;
+
+          if (scrollViewRef.current) {
+            scrollViewRef.current.scrollTo({
+              x: nextIndex * (330 + 15), // banner width + margin
+              animated: true,
+            });
+          }
+
+          return nextIndex;
         });
+      }, 3000);
+
+      return () => {
+        if (autoScrollInterval.current) {
+          clearInterval(autoScrollInterval.current);
+        }
+      };
+    }
+  }, [isAdmin, homeMediaData, homeMediaLoading]);
+
+  // Auto-scroll the main page down to the Latest News section once
+  // the user is logged in and both home media + news data have finished loading.
+  useEffect(() => {
+    if (isLoggedIn && !homeMediaLoading && !newsLoading) {
+      const scrollTimer = setTimeout(() => {
+        if (mainScrollViewRef.current && newsSectionY.current > 0) {
+          mainScrollViewRef.current.scrollTo({
+            y: newsSectionY.current,
+            animated: true,
+          });
+        }
+      }, 300);
+
+      return () => clearTimeout(scrollTimer);
+    }
+  }, [isLoggedIn, homeMediaLoading, newsLoading]);
+
+  const getMobileNumberFromStorage = async () => {
+    try {
+      const ownerMobileFromGlobal = global.owner_mobile;
+      if (ownerMobileFromGlobal) {
+        return ownerMobileFromGlobal;
       }
-    }, 300); // small delay to ensure layout has been measured
 
-    return () => clearTimeout(scrollTimer);
-  }
-}, [isLoggedIn, homeMediaLoading, newsLoading]);
-
- const getMobileNumberFromStorage = async () => {
-  try {
-    // ✅ FIRST: Try to get owner mobile from App.js global state
-    const ownerMobileFromGlobal = global.owner_mobile;
-    if (ownerMobileFromGlobal) {
-      console.log('✅ Using owner mobile from global:', ownerMobileFromGlobal);
-      return ownerMobileFromGlobal;
-    }
-
-    // ✅ SECOND: Try encrypted storage (set by bootstrap)
-    const ownerMobileFromStorage = await EncryptedStorage.getItem('OWNER_MOBILE');
-    if (ownerMobileFromStorage) {
-      console.log('✅ Using owner mobile from storage:', ownerMobileFromStorage);
-      return ownerMobileFromStorage;
-    }
-
-    // ✅ THIRD: Try AppOwnerInfo
-    const appOwnerInfoStr = await EncryptedStorage.getItem('AppOwnerInfo');
-    if (appOwnerInfoStr) {
-      const appOwnerInfo = JSON.parse(appOwnerInfoStr);
-      const memberIdentifier = appOwnerInfo.mobile_no || 
-                              appOwnerInfo.regdMobileNo || 
-                              appOwnerInfo.mobile_number ||
-                              appOwnerInfo.client_mobile;
-      if (memberIdentifier) {
-        console.log('✅ Using owner mobile from AppOwnerInfo:', memberIdentifier);
-        return memberIdentifier;
+      const ownerMobileFromStorage = await EncryptedStorage.getItem('OWNER_MOBILE');
+      if (ownerMobileFromStorage) {
+        return ownerMobileFromStorage;
       }
+
+      const appOwnerInfoStr = await EncryptedStorage.getItem('AppOwnerInfo');
+      if (appOwnerInfoStr) {
+        const appOwnerInfo = JSON.parse(appOwnerInfoStr);
+        const memberIdentifier = appOwnerInfo.mobile_no ||
+                                appOwnerInfo.regdMobileNo ||
+                                appOwnerInfo.mobile_number ||
+                                appOwnerInfo.client_mobile;
+        if (memberIdentifier) {
+          return memberIdentifier;
+        }
+      }
+
+      console.warn('⚠️ No owner mobile found, using default: 7702000725');
+      return '7702000725';
+    } catch (error) {
+      console.error('❌ Error retrieving mobile number:', error);
+      return '7702000725';
     }
-    
-    // ✅ FALLBACK: Use default
-    console.warn('⚠️ No owner mobile found, using default: 7702000725');
-    return '7702000725';
-  } catch (error) {
-    console.error('❌ Error retrieving mobile number:', error);
-    return '7702000725';
-  }
-};
+  };
 
   const fetchHomeMedia = async (memberIdentifier) => {
     try {
       const baseUrl = await ConfigService.getBaseUrl();
       const currentUserInfo = await getCurrentUserRole();
       const userEmailId = currentUserInfo.loggedin_email || '';
-      
+
       const endpoint = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${encodeURIComponent(memberIdentifier)}&user_email_id=${encodeURIComponent(userEmailId)}&media_type=Home`;
-      
+
       const result = await ApiService.authGet(endpoint);
 
       if (result.success && result.data) {
         let items = [];
-        
+
         if (Array.isArray(result.data)) {
           items = result.data;
         } else if (result.data.media_items) {
@@ -1031,161 +926,144 @@ useEffect(() => {
       }
     } catch (error) {
       console.error('❌ API Error (Home media):', error);
-      return { 
-        success: false, 
+      return {
+        success: false,
         data: [],
-        error: error.message 
+        error: error.message
       };
     }
   };
 
-  // ✅ CHANGE: added status=latest so Home only shows currently-active news
-  // (history/past items are now fetched separately in NewsHistoryScreen with status=history)
+  // status=latest so Home only shows currently-active news
+  // (history/past items are fetched separately in NewsHistoryScreen with status=history)
   const fetchLatestNews = async (memberIdentifier) => {
-  try {
-    const baseUrl = await ConfigService.getBaseUrl();
-    const currentUserInfo = await getCurrentUserRole();
-    const userEmailId = currentUserInfo.loggedin_email || '';
-    
-    // ✅ CHANGE: Use media_type=LN + status=latest for Latest News
-    const endpoint = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${encodeURIComponent(memberIdentifier)}&user_email_id=${encodeURIComponent(userEmailId)}&media_type=LN&status=latest`;
-    
-    console.log('📰 Fetching Latest News from:', endpoint);
-    
-    const result = await ApiService.authGet(endpoint);
+    try {
+      const baseUrl = await ConfigService.getBaseUrl();
+      const currentUserInfo = await getCurrentUserRole();
+      const userEmailId = currentUserInfo.loggedin_email || '';
 
-    if (result.success && result.data) {
-      let items = [];
-      
-      if (Array.isArray(result.data)) {
-        items = result.data;
-      } else if (result.data.media_items) {
-        items = result.data.media_items;
-      } else if (result.data.items) {
-        items = result.data.items;
+      const endpoint = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${encodeURIComponent(memberIdentifier)}&user_email_id=${encodeURIComponent(userEmailId)}&media_type=LN&status=latest`;
+
+      const result = await ApiService.authGet(endpoint);
+
+      if (result.success && result.data) {
+        let items = [];
+
+        if (Array.isArray(result.data)) {
+          items = result.data;
+        } else if (result.data.media_items) {
+          items = result.data.media_items;
+        } else if (result.data.items) {
+          items = result.data.items;
+        }
+
+        return {
+          success: true,
+          data: items,
+          error: null
+        };
+      } else {
+        return {
+          success: true,
+          data: [],
+          error: null
+        };
+      }
+    } catch (error) {
+      console.error('❌ API Error (Latest News):', error);
+      return {
+        success: false,
+        data: [],
+        error: error.message
+      };
+    }
+  };
+
+  // Persist the set of responded LN item ids so the "respond" button
+  // stays hidden even after the app is closed/reopened.
+  const RESPONDED_NEWS_STORAGE_KEY = 'RESPONDED_NEWS_IDS';
+
+  const loadRespondedNewsIds = async () => {
+    try {
+      const stored = await AsyncStorage.getItem(RESPONDED_NEWS_STORAGE_KEY);
+      if (stored) {
+        const idsArray = JSON.parse(stored);
+        setRespondedNewsIds(new Set(idsArray));
+      }
+    } catch (error) {
+      console.error('❌ Error loading responded news ids:', error);
+    }
+  };
+
+  const persistRespondedNewsIds = async (idsSet) => {
+    try {
+      await AsyncStorage.setItem(
+        RESPONDED_NEWS_STORAGE_KEY,
+        JSON.stringify(Array.from(idsSet))
+      );
+    } catch (error) {
+      console.error('❌ Error persisting responded news ids:', error);
+    }
+  };
+
+  const initializeHomeMedia = async () => {
+    try {
+      setHomeMediaLoading(true);
+      setNewsLoading(true);
+
+      await checkAdminRole();
+      await loadRespondedNewsIds();
+      const mobileNo = await getMobileNumberFromStorage();
+
+      setRegdMobileNo(mobileNo);
+
+      const currentUserInfo = await getCurrentUserRole();
+      const email = currentUserInfo.loggedin_email || 'default@email.com';
+      setUserEmail(email);
+
+      const fetchedAppName = currentUserInfo.client_app_name || '';
+      if (fetchedAppName && fetchedAppName.trim() !== '') {
+        setClientAppName(fetchedAppName);
+      } else {
+        setClientAppName('Leader App');
       }
 
-      console.log('✅ Latest News items fetched:', items.length);
-      return {
-        success: true,
-        data: items,
-        error: null
-      };
-    } else {
-      console.log('⚠️ No latest news data found');
-      return {
-        success: true,
-        data: [],
-        error: null
-      };
-    }
-  } catch (error) {
-    console.error('❌ API Error (Latest News):', error);
-    return { 
-      success: false, 
-      data: [],
-      error: error.message 
-    };
-  }
-};
+      // Fetch both Home Media AND Latest News
+      const [homeMedia, latestNews] = await Promise.all([
+        fetchHomeMedia(mobileNo),
+        fetchLatestNews(mobileNo)
+      ]);
 
-// ✅ NEW: Persist the set of responded LN item ids so the "respond" button
-// stays hidden even after the app is closed/reopened, without relying on the
-// backend to echo back a "already responded" flag.
-const RESPONDED_NEWS_STORAGE_KEY = 'RESPONDED_NEWS_IDS';
+      if (homeMedia.success && homeMedia.data) {
+        setHomeMediaData(homeMedia.data);
+      } else {
+        setHomeMediaData([]);
+      }
 
-const loadRespondedNewsIds = async () => {
-  try {
-    const stored = await AsyncStorage.getItem(RESPONDED_NEWS_STORAGE_KEY);
-    if (stored) {
-      const idsArray = JSON.parse(stored);
-      setRespondedNewsIds(new Set(idsArray));
-    }
-  } catch (error) {
-    console.error('❌ Error loading responded news ids:', error);
-  }
-};
+      if (latestNews.success && latestNews.data) {
+        setLatestNewsData(latestNews.data);
+      } else {
+        setLatestNewsData([]);
+      }
 
-const persistRespondedNewsIds = async (idsSet) => {
-  try {
-    await AsyncStorage.setItem(
-      RESPONDED_NEWS_STORAGE_KEY,
-      JSON.stringify(Array.from(idsSet))
-    );
-  } catch (error) {
-    console.error('❌ Error persisting responded news ids:', error);
-  }
-};
-
-const initializeHomeMedia = async () => {
-  try {
-    setHomeMediaLoading(true);
-    setNewsLoading(true); // ✅ ADD THIS
-    
-    await checkAdminRole();
-    await loadRespondedNewsIds(); // ✅ Restore previously-responded LN items
-    const mobileNo = await getMobileNumberFromStorage();
-    console.log('📱 === OWNER MOBILE BEING USED ===');
-    console.log('   Mobile No:', mobileNo);
-    console.log('   Source: getMobileNumberFromStorage()');
-    
-    setRegdMobileNo(mobileNo);
-    
-    const currentUserInfo = await getCurrentUserRole();
-    const email = currentUserInfo.loggedin_email || 'default@email.com';
-    setUserEmail(email);
-    
-    const fetchedAppName = currentUserInfo.client_app_name || '';
-    if (fetchedAppName && fetchedAppName.trim() !== '') {
-      setClientAppName(fetchedAppName);
-      console.log('✅ Client app name loaded:', fetchedAppName);
-    } else {
-      setClientAppName('Leader App');
-      console.log('⚠️ No client app name found, using default');
-    }
-    
-    // ✅ FETCH BOTH Home Media AND Latest News
-    const [homeMedia, latestNews] = await Promise.all([
-      fetchHomeMedia(mobileNo),
-      fetchLatestNews(mobileNo) // ✅ ADD THIS
-    ]);
-    
-    // Set Home Media
-    if (homeMedia.success && homeMedia.data) {
-      setHomeMediaData(homeMedia.data);
-      console.log('✅ Home media loaded:', homeMedia.data.length, 'items');
-    } else {
+    } catch (error) {
+      console.error('Error initializing home media:', error);
       setHomeMediaData([]);
-      console.log('⚠️ No home media found');
-    }
-    
-    // ✅ SET LATEST NEWS
-    if (latestNews.success && latestNews.data) {
-      setLatestNewsData(latestNews.data);
-      console.log('✅ Latest news loaded:', latestNews.data.length, 'items');
-    } else {
       setLatestNewsData([]);
-      console.log('⚠️ No latest news found');
+      setClientAppName('Leader App');
+    } finally {
+      setHomeMediaLoading(false);
+      setNewsLoading(false);
     }
-    
-  } catch (error) {
-    console.error('Error initializing home media:', error);
-    setHomeMediaData([]);
-    setLatestNewsData([]); // ✅ ADD THIS
-    setClientAppName('Leader App');
-  } finally {
-    setHomeMediaLoading(false);
-    setNewsLoading(false); // ✅ ADD THIS
-  }
-};
+  };
 
-  // ✅ Handle Edit (same logic as MediaCornerScreen)
+  // Handle Edit (same logic as MediaCornerScreen)
   const handleEdit = (item) => {
     setSelectedItem(item);
     setEditModalVisible(true);
   };
 
-  // ✅ Handle Save (PUT request with FormData)
+  // Handle Save (PUT request with FormData)
   const handleSave = async (updatedData) => {
     try {
       const baseUrl = await ConfigService.getBaseUrl();
@@ -1215,15 +1093,13 @@ const initializeHomeMedia = async () => {
         formData.append('media_file', null);
       }
 
-      console.log('📤 Sending PUT request to:', apiUrl);
-
       const result = await ApiService.authPut(apiUrl, formData, {}, true);
 
       if (result.success) {
         Alert.alert('✅ Success', 'Home media updated successfully');
         setEditModalVisible(false);
         setSelectedItem(null);
-        initializeHomeMedia(); // Refresh the list
+        initializeHomeMedia();
       } else {
         throw new Error(result.message || 'Update failed');
       }
@@ -1232,49 +1108,48 @@ const initializeHomeMedia = async () => {
       Alert.alert('Error', error.message || 'Failed to update home media');
     }
   };
-// Update handleNewsSave (around line 500)
-const handleNewsSave = async (updatedData) => {
-  try {
-    const baseUrl = await ConfigService.getBaseUrl();
-    const apiUrl = `${baseUrl}/api/mediacorner`;
 
-    const formData = new FormData();
-    formData.append('leader_regd_mobile_no', regdMobileNo);
-    formData.append('user_email_id', userEmail);
-    formData.append('media_header', updatedData.media_header);
-    formData.append('media_narration', updatedData.media_narration);
-    formData.append('media_url', updatedData.media_url || '');
-    formData.append('media_type', 'LN'); // ✅ CHANGE: Home -> LN
-    formData.append('id', updatedData.id);
-    
-    console.log('📤 Sending PUT request for LATEST NEWS to:', apiUrl);
+  const handleNewsSave = async (updatedData) => {
+    try {
+      const baseUrl = await ConfigService.getBaseUrl();
+      const apiUrl = `${baseUrl}/api/mediacorner`;
 
-    const result = await ApiService.authPut(apiUrl, formData, {}, true);
+      const formData = new FormData();
+      formData.append('leader_regd_mobile_no', regdMobileNo);
+      formData.append('user_email_id', userEmail);
+      formData.append('media_header', updatedData.media_header);
+      formData.append('media_narration', updatedData.media_narration);
+      formData.append('media_url', updatedData.media_url || '');
+      formData.append('media_type', 'LN');
+      formData.append('id', updatedData.id);
 
-    if (result.success) {
-      Alert.alert('✅ Success', 'News item updated successfully');
-      setEditNewsModalVisible(false);
-      setSelectedNewsItem(null);
-      initializeHomeMedia(); // This will refresh both
-    } else {
-      throw new Error(result.message || 'Update failed');
+      const result = await ApiService.authPut(apiUrl, formData, {}, true);
+
+      if (result.success) {
+        Alert.alert('✅ Success', 'News item updated successfully');
+        setEditNewsModalVisible(false);
+        setSelectedNewsItem(null);
+        initializeHomeMedia();
+      } else {
+        throw new Error(result.message || 'Update failed');
+      }
+    } catch (error) {
+      console.error('❌ Error updating news item:', error);
+      Alert.alert('Error', error.message || 'Failed to update news item');
     }
-  } catch (error) {
-    console.error('❌ Error updating news item:', error);
-    Alert.alert('Error', error.message || 'Failed to update news item');
-  }
-};
-  // ✅ Handle Delete (DELETE request)
+  };
+
+  // Handle Delete (DELETE request)
   const handleDelete = async (item) => {
     try {
       const baseUrl = await ConfigService.getBaseUrl();
       const apiUrl = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodeURIComponent(userEmail)}&id=${item._id || item.id}`;
-      
+
       const result = await ApiService.authDelete(apiUrl);
 
       if (result.success) {
         Alert.alert('Success', 'Home media deleted successfully');
-        initializeHomeMedia(); // Refresh the list
+        initializeHomeMedia();
       } else {
         throw new Error(result.message || 'Delete failed');
       }
@@ -1284,375 +1159,303 @@ const handleNewsSave = async (updatedData) => {
     }
   };
 
-  // ✅ Handle News Edit
-const handleNewsEdit = (item) => {
-  setSelectedNewsItem(item);
-  setEditNewsModalVisible(true);
-};
+  // Handle News Edit
+  const handleNewsEdit = (item) => {
+    setSelectedNewsItem(item);
+    setEditNewsModalVisible(true);
+  };
 
-// ✅ Handle News Delete
-const handleNewsDelete = async (item) => {
-  try {
-    const baseUrl = await ConfigService.getBaseUrl();
-    const apiUrl = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodeURIComponent(userEmail)}&id=${item._id || item.id}`;
-    
-    const result = await ApiService.authDelete(apiUrl);
-
-    if (result.success) {
-      Alert.alert('Success', 'News item deleted successfully');
-      initializeHomeMedia(); // Refresh the list
-    } else {
-      throw new Error(result.message || 'Delete failed');
-    }
-  } catch (error) {
-    console.error('Error deleting news item:', error);
-    Alert.alert('Error', 'Failed to delete news item');
-  }
-};
-
-// ✅ Handle Add New Home Media
-const handleAddMedia = async (selectedImage) => {
-  try {
-    console.log('➕ Adding new home media...');
-    
-    const baseUrl = await ConfigService.getBaseUrl();
-    const apiUrl = `${baseUrl}/api/mediacorner`;
-
-    const formData = new FormData();
-    formData.append('leader_regd_mobile_no', regdMobileNo);
-    formData.append('user_email_id', userEmail);
-    formData.append('media_header', 'null');
-    formData.append('media_narration', 'null');
-    formData.append('media_url', 'null');
-    formData.append('media_type', 'Home');
-
-    // Append the selected image file
-    const fileUri = selectedImage.uri;
-    const fileName = selectedImage.fileName || fileUri.split('/').pop();
-    const fileType = selectedImage.type || 'image/jpeg';
-
-    formData.append('media_file', {
-      uri: fileUri,
-      name: fileName,
-      type: fileType,
-    });
-
-    console.log('📤 Sending POST request to create home media...');
-
-    const result = await ApiService.authPost(apiUrl, formData, {}, true);
-
-    if (result.success) {
-      Alert.alert('✅ Success', 'Home media added successfully');
-      setAddMediaModalVisible(false);
-      initializeHomeMedia(); // Refresh the data
-    } else {
-      throw new Error(result.message || 'Creation failed');
-    }
-  } catch (error) {
-    console.error('❌ Error adding home media:', error);
-    Alert.alert('Error', error.message || 'Failed to add home media');
-  }
-};
-
-// ✅ NEW: Handle Add Latest News
-const handleAddLatestNews = async (newsData) => {
-  try {
-    console.log('➕ Adding new latest news...');
-    
-    const baseUrl = await ConfigService.getBaseUrl();
-    const apiUrl = `${baseUrl}/api/mediacorner`;
-
-    const formData = new FormData();
-    formData.append('leader_regd_mobile_no', regdMobileNo);
-    formData.append('user_email_id', userEmail);
-    formData.append('media_header', newsData.header);
-    formData.append('media_narration', newsData.description);
-    formData.append('media_url', newsData.url || '');
-    formData.append('media_type', 'LN'); // ✅ Latest News type
-
-    console.log('📤 Sending POST request to create latest news...');
-
-    const result = await ApiService.authPost(apiUrl, formData, {}, true);
-
-    if (result.success) {
-      Alert.alert('✅ Success', 'Latest news added successfully');
-      setAddNewsModalVisible(false);
-      initializeHomeMedia(); // Refresh the data
-    } else {
-      throw new Error(result.message || 'Creation failed');
-    }
-  } catch (error) {
-    console.error('❌ Error adding latest news:', error);
-    Alert.alert('Error', error.message || 'Failed to add latest news');
-  }
-};
-
-// ✅ UPDATED: Ask for (and check) location permission before reading GPS coordinates.
-// On Android this shows the runtime permission dialog. On iOS, Geolocation itself
-// triggers the native prompt (NSLocationWhenInUseUsageDescription must be set in Info.plist).
-//
-// Return values:
-//   'granted'          -> permission is available, proceed
-//   'denied'           -> user denied this time, dialog can be shown again later
-//   'never_ask_again'  -> user permanently denied / blocked; must go to Settings
-const requestLocationPermission = async () => {
-  if (Platform.OS === 'android') {
+  // Handle News Delete
+  const handleNewsDelete = async (item) => {
     try {
-      const granted = await PermissionsAndroid.request(
-        PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-        {
-          title: 'Location Permission',
-          message: 'We need your location to record your response to this announcement.',
-          buttonNeutral: 'Ask Me Later',
-          buttonNegative: 'Cancel',
-          buttonPositive: 'OK',
-        }
-      );
+      const baseUrl = await ConfigService.getBaseUrl();
+      const apiUrl = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodeURIComponent(userEmail)}&id=${item._id || item.id}`;
 
-      if (granted === PermissionsAndroid.RESULTS.GRANTED) {
-        return 'granted';
+      const result = await ApiService.authDelete(apiUrl);
+
+      if (result.success) {
+        Alert.alert('Success', 'News item deleted successfully');
+        initializeHomeMedia();
+      } else {
+        throw new Error(result.message || 'Delete failed');
       }
-
-      if (granted === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) {
-        return 'never_ask_again';
-      }
-
-      return 'denied';
-    } catch (err) {
-      console.error('❌ Error requesting location permission:', err);
-      return 'denied';
+    } catch (error) {
+      console.error('Error deleting news item:', error);
+      Alert.alert('Error', 'Failed to delete news item');
     }
-  }
-  // iOS: permission prompt is handled automatically by Geolocation.getCurrentPosition
-  return 'granted';
-};
+  };
 
-// ✅ UPDATED: Get the device's current lat/long as a Promise.
-// Tries a high-accuracy (GPS) fix first with a generous timeout. If that
-// times out or fails (common indoors / on emulators where GPS can't get a
-// lock), it automatically falls back to a low-accuracy (network/WiFi based)
-// fix, which is faster and works indoors. Only rejects if both attempts fail.
-const getCurrentLocation = () => {
-  const getPosition = (options) =>
-    new Promise((resolve, reject) => {
-      Geolocation.getCurrentPosition(
-        (position) => {
-          resolve({
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-          });
-        },
-        (error) => reject(error),
-        options
-      );
-    });
-
-  return getPosition({
-    enableHighAccuracy: true,
-    timeout: 20000,
-    maximumAge: 10000,
-  }).catch((highAccuracyError) => {
-    console.log(
-      '⚠️ High-accuracy location failed, retrying with low accuracy:',
-      highAccuracyError?.message || highAccuracyError
-    );
-    return getPosition({
-      enableHighAccuracy: false,
-      timeout: 20000,
-      maximumAge: 60000,
-    });
-  });
-};
-
-// ✅ UPDATED: Handle tap on the custom_text button shown on a Latest News item
-// (only shown when that item's user_input === 'Yes').
-// Calls POST {{base_url}}/api/splash/media-corner/respond with the item's id
-// and the user's current lat/long, along with the logged-in user's identifiers.
-const handleNewsRespond = async (item) => {
-  const itemId = item._id || item.id;
-  try {
-    setRespondingNewsId(itemId);
-
-    const permissionStatus = await requestLocationPermission();
-
-    if (permissionStatus === 'never_ask_again') {
-      // The system dialog won't show again — user must enable it from Settings.
-      Alert.alert(
-        'Location Permission Required',
-        'Location access is blocked for this app. Please enable it in Settings to submit your response.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Open Settings',
-            onPress: () => {
-              if (Platform.OS === 'ios') {
-                Linking.openURL('app-settings:');
-              } else {
-                Linking.openSettings();
-              }
-            },
-          },
-        ]
-      );
-      return;
-    }
-
-    if (permissionStatus !== 'granted') {
-      Alert.alert(
-        'Location Permission Required',
-        'Please allow location access to submit your response.'
-      );
-      return;
-    }
-
-    let location;
+  // Handle Add New Home Media
+  const handleAddMedia = async (selectedImage) => {
     try {
-      location = await getCurrentLocation();
-    } catch (locError) {
-      console.error('❌ Error getting current location:', locError);
+      const baseUrl = await ConfigService.getBaseUrl();
+      const apiUrl = `${baseUrl}/api/mediacorner`;
 
-      // PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3
-      let message = 'Could not fetch your current location. Please ensure location/GPS is enabled and try again.';
-      if (locError?.code === 1) {
-        message = 'Location permission was denied. Please enable location access for this app and try again.';
-      } else if (locError?.code === 2) {
-        message = 'Your device could not determine its location. Please ensure GPS/location is turned on and you have a clear view of the sky, then try again.';
-      } else if (locError?.code === 3) {
-        message = 'Getting your location took too long. Please make sure GPS/location is turned on (and WiFi if indoors), then try again.';
-      }
+      const formData = new FormData();
+      formData.append('leader_regd_mobile_no', regdMobileNo);
+      formData.append('user_email_id', userEmail);
+      formData.append('media_header', 'null');
+      formData.append('media_narration', 'null');
+      formData.append('media_url', 'null');
+      formData.append('media_type', 'Home');
 
-      Alert.alert('Location Unavailable', message);
-      return;
-    }
+      const fileUri = selectedImage.uri;
+      const fileName = selectedImage.fileName || fileUri.split('/').pop();
+      const fileType = selectedImage.type || 'image/jpeg';
 
-    const baseUrl = await ConfigService.getBaseUrl();
-    const apiUrl = `${baseUrl}/api/splash/media-corner/respond`;
-
-    const payload = {
-      leader_regd_mobile_no: regdMobileNo,
-      user_email_id: userEmail,
-      media_corner_id: itemId,
-      lat: location.latitude,
-      long: location.longitude,
-    };
-
-    console.log('📤 Sending Create Announcement (respond) request:', payload);
-
-    const result = await ApiService.authPost(apiUrl, payload, {}, false);
-
-    if (result.success) {
-      // ✅ Hide the button for this item going forward (in-memory + persisted)
-      setRespondedNewsIds((prev) => {
-        const updated = new Set(prev);
-        updated.add(itemId);
-        persistRespondedNewsIds(updated);
-        return updated;
+      formData.append('media_file', {
+        uri: fileUri,
+        name: fileName,
+        type: fileType,
       });
-      Alert.alert('✅ Success', 'Your response has been recorded');
-    } else {
-      throw new Error(result.message || 'Failed to submit response');
+
+      const result = await ApiService.authPost(apiUrl, formData, {}, true);
+
+      if (result.success) {
+        Alert.alert('✅ Success', 'Home media added successfully');
+        setAddMediaModalVisible(false);
+        initializeHomeMedia();
+      } else {
+        throw new Error(result.message || 'Creation failed');
+      }
+    } catch (error) {
+      console.error('❌ Error adding home media:', error);
+      Alert.alert('Error', error.message || 'Failed to add home media');
     }
-  } catch (error) {
-    console.error('❌ Error responding to announcement:', error);
-    Alert.alert('Error', error.message || 'Failed to submit your response. Please try again.');
-  } finally {
-    setRespondingNewsId(null);
-  }
-};
+  };
 
- const languages = Object.entries(availableLanguages).map(([code, data]) => ({
-  code,
-  name: data.name,
-}));
+  // Handle Add Latest News
+  const handleAddLatestNews = async (newsData) => {
+    try {
+      const baseUrl = await ConfigService.getBaseUrl();
+      const apiUrl = `${baseUrl}/api/mediacorner`;
 
+      const formData = new FormData();
+      formData.append('leader_regd_mobile_no', regdMobileNo);
+      formData.append('user_email_id', userEmail);
+      formData.append('media_header', newsData.header);
+      formData.append('media_narration', newsData.description);
+      formData.append('media_url', newsData.url || '');
+      formData.append('media_type', 'LN');
+
+      const result = await ApiService.authPost(apiUrl, formData, {}, true);
+
+      if (result.success) {
+        Alert.alert('✅ Success', 'Latest news added successfully');
+        setAddNewsModalVisible(false);
+        initializeHomeMedia();
+      } else {
+        throw new Error(result.message || 'Creation failed');
+      }
+    } catch (error) {
+      console.error('❌ Error adding latest news:', error);
+      Alert.alert('Error', error.message || 'Failed to add latest news');
+    }
+  };
+
+  // Ask for (and check) location permission before reading GPS coordinates.
+  // Return values: 'granted' | 'denied' | 'never_ask_again'
+  const requestLocationPermission = async () => {
+    if (Platform.OS === 'android') {
+      try {
+        const granted = await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+          {
+            title: 'Location Permission',
+            message: 'We need your location to record your response to this announcement.',
+            buttonNeutral: 'Ask Me Later',
+            buttonNegative: 'Cancel',
+            buttonPositive: 'OK',
+          }
+        );
+
+        if (granted === PermissionsAndroid.RESULTS.GRANTED) {
+          return 'granted';
+        }
+
+        if (granted === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) {
+          return 'never_ask_again';
+        }
+
+        return 'denied';
+      } catch (err) {
+        console.error('❌ Error requesting location permission:', err);
+        return 'denied';
+      }
+    }
+    // iOS: permission prompt is handled automatically by Geolocation.getCurrentPosition
+    return 'granted';
+  };
+
+  // Get the device's current lat/long as a Promise.
+  // Tries high accuracy first, then falls back to low accuracy.
+  const getCurrentLocation = () => {
+    const getPosition = (options) =>
+      new Promise((resolve, reject) => {
+        Geolocation.getCurrentPosition(
+          (position) => {
+            resolve({
+              latitude: position.coords.latitude,
+              longitude: position.coords.longitude,
+            });
+          },
+          (error) => reject(error),
+          options
+        );
+      });
+
+    return getPosition({
+      enableHighAccuracy: true,
+      timeout: 20000,
+      maximumAge: 10000,
+    }).catch((highAccuracyError) => {
+      console.log(
+        '⚠️ High-accuracy location failed, retrying with low accuracy:',
+        highAccuracyError?.message || highAccuracyError
+      );
+      return getPosition({
+        enableHighAccuracy: false,
+        timeout: 20000,
+        maximumAge: 60000,
+      });
+    });
+  };
+
+  // Handle tap on the custom_text button shown on a Latest News item
+  // (only shown when that item's user_input === 'Yes').
+  const handleNewsRespond = async (item) => {
+    const itemId = item._id || item.id;
+    try {
+      setRespondingNewsId(itemId);
+
+      const permissionStatus = await requestLocationPermission();
+
+      if (permissionStatus === 'never_ask_again') {
+        Alert.alert(
+          'Location Permission Required',
+          'Location access is blocked for this app. Please enable it in Settings to submit your response.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Open Settings',
+              onPress: () => {
+                if (Platform.OS === 'ios') {
+                  Linking.openURL('app-settings:');
+                } else {
+                  Linking.openSettings();
+                }
+              },
+            },
+          ]
+        );
+        return;
+      }
+
+      if (permissionStatus !== 'granted') {
+        Alert.alert(
+          'Location Permission Required',
+          'Please allow location access to submit your response.'
+        );
+        return;
+      }
+
+      let location;
+      try {
+        location = await getCurrentLocation();
+      } catch (locError) {
+        console.error('❌ Error getting current location:', locError);
+
+        // PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3
+        let message = 'Could not fetch your current location. Please ensure location/GPS is enabled and try again.';
+        if (locError?.code === 1) {
+          message = 'Location permission was denied. Please enable location access for this app and try again.';
+        } else if (locError?.code === 2) {
+          message = 'Your device could not determine its location. Please ensure GPS/location is turned on and you have a clear view of the sky, then try again.';
+        } else if (locError?.code === 3) {
+          message = 'Getting your location took too long. Please make sure GPS/location is turned on (and WiFi if indoors), then try again.';
+        }
+
+        Alert.alert('Location Unavailable', message);
+        return;
+      }
+
+      const baseUrl = await ConfigService.getBaseUrl();
+      const apiUrl = `${baseUrl}/api/splash/media-corner/respond`;
+
+      const payload = {
+        leader_regd_mobile_no: regdMobileNo,
+        user_email_id: userEmail,
+        media_corner_id: itemId,
+        lat: location.latitude,
+        long: location.longitude,
+      };
+
+      const result = await ApiService.authPost(apiUrl, payload, {}, false);
+
+      if (result.success) {
+        // Hide the button for this item going forward (in-memory + persisted)
+        setRespondedNewsIds((prev) => {
+          const updated = new Set(prev);
+          updated.add(itemId);
+          persistRespondedNewsIds(updated);
+          return updated;
+        });
+        Alert.alert('✅ Success', 'Your response has been recorded');
+      } else {
+        throw new Error(result.message || 'Failed to submit response');
+      }
+    } catch (error) {
+      console.error('❌ Error responding to announcement:', error);
+      Alert.alert('Error', error.message || 'Failed to submit your response. Please try again.');
+    } finally {
+      setRespondingNewsId(null);
+    }
+  };
+
+  const languages = Object.entries(availableLanguages).map(([code, data]) => ({
+    code,
+    name: data.name,
+  }));
 
   const quickActions = [
-  { id: 1, title: 'Know Your Leader', titleKey: 'know_leader', icon: 'person', screen: 'KnowYourLeader' },
-  { id: 2, title: 'About Constituency', titleKey: 'about_constituency', icon: 'location-on', screen: 'AboutConstituency' },
-  { id: 3, title: 'Party Updates', titleKey: 'party_updates', icon: 'update', screen: 'PartyUpdates' },
-  { id: 4, title: 'Feedback', titleKey: 'feedback', icon: 'feedback', screen: 'Feedback' },
-];
+    { id: 1, title: 'Know Your Leader', titleKey: 'know_leader', icon: 'person', screen: 'KnowYourLeader' },
+    { id: 2, title: 'About Constituency', titleKey: 'about_constituency', icon: 'location-on', screen: 'AboutConstituency' },
+    { id: 3, title: 'Party Updates', titleKey: 'party_updates', icon: 'update', screen: 'PartyUpdates' },
+    { id: 4, title: 'Feedback', titleKey: 'feedback', icon: 'feedback', screen: 'Feedback' },
+  ];
 
-// Update the handleLanguageSelect function in HomeScreen.js
+  // Language change - no dialogs, results are only logged
+  const handleLanguageSelect = async (languageCode) => {
+    setIsLanguageModalVisible(false);
 
-const handleLanguageSelect = async (languageCode) => {
-  console.log(`\n🌐 === USER SELECTED LANGUAGE: ${languageCode} ===`);
-  
-  setIsLanguageModalVisible(false);
-
-  if (languageCode === currentLanguage) {
-    console.log('⚠️ Same language selected, no change needed');
-    return;
-  }
-
-  // Show loading indicator
-  setIsTranslating(true);
-
-  try {
-    console.log('🔄 Calling changeLanguage...');
-    const result = await changeLanguage(languageCode);
-
-    if (result.success) {
-      const langName = availableLanguages[languageCode]?.name || languageCode;
-      
-      Alert.alert(
-        'Language Changed ✅',
-        `Language changed to ${langName}\n\nNote: First-time translation may take a moment to download models.`,
-        [
-          {
-            text: 'OK',
-            onPress: () => {
-              console.log('✅ Language change confirmed by user');
-            }
-          }
-        ]
-      );
-    } else {
-      // Show detailed error
-      Alert.alert(
-        'Language Change Failed ❌',
-        `${result.error || 'Unknown error'}\n\nTroubleshooting:\n• Check internet connection\n• Ensure storage space available\n• Try again in a moment`,
-        [
-          {
-            text: 'Retry',
-            onPress: () => handleLanguageSelect(languageCode)
-          },
-          {
-            text: 'Cancel',
-            style: 'cancel'
-          }
-        ]
-      );
+    if (languageCode === currentLanguage) {
+      return;
     }
-  } catch (error) {
-    console.error('❌ Error in handleLanguageSelect:', error);
-    Alert.alert(
-      'Error',
-      `Failed to change language: ${error.message}\n\nPlease check your internet connection and try again.`,
-      [
-        {
-          text: 'Retry',
-          onPress: () => handleLanguageSelect(languageCode)
-        },
-        {
-          text: 'Cancel',
-          style: 'cancel'
-        }
-      ]
-    );
-  } finally {
-    setIsTranslating(false);
-  }
-};
 
+    setIsTranslating(true);
 
+    try {
+      const result = await changeLanguage(languageCode);
+
+      if (result.success) {
+        const langName = availableLanguages[languageCode]?.name || languageCode;
+        console.log(`✅ Language changed to ${langName}`);
+      } else {
+        console.error('❌ Language change failed:', result.error || 'Unknown error');
+      }
+    } catch (error) {
+      console.error('❌ Error in handleLanguageSelect:', error);
+    } finally {
+      setIsTranslating(false);
+    }
+  };
+
+  // Speech-to-text placeholder - no dialogs
   const handleSpeechToText = () => {
     setIsListening(!isListening);
-    Alert.alert('Speech Recognition', isListening ? 'Speech recognition stopped' : 'Listening... Speak now!');
     if (!isListening) {
       setTimeout(() => {
         setIsListening(false);
-        Alert.alert('Speech Recognition', 'Speech converted to text: "Hello, how are you?"');
       }, 3000);
     }
   };
@@ -1665,437 +1468,407 @@ const handleLanguageSelect = async (languageCode) => {
     }
   };
 
-// ✅ NEW: Notification icon tap -> open the Notifications screen for a logged-in user.
-// Not logged in -> ask the user to login first.
-const handleNotificationPress = async () => {
-  try {
-    const info = await getCurrentUserRole();
+  // Notification icon tap -> open the Notifications screen for a logged-in user.
+  const handleNotificationPress = async () => {
+    try {
+      const info = await getCurrentUserRole();
 
-    if (!info.isLoggedIn) {
-      Alert.alert('Login Required', 'Please login to view your notifications.');
-      return;
+      if (!info.isLoggedIn) {
+        Alert.alert('Login Required', 'Please login to view your notifications.');
+        return;
+      }
+
+      navigation.navigate('Notifications', {
+        regdMobileNo,
+        userEmail: info.loggedin_email,
+      });
+    } catch (error) {
+      console.error('❌ Error opening notifications:', error);
+      Alert.alert('Error', 'Could not open notifications. Please try again.');
+    }
+  };
+
+  const renderLanguageItem = ({ item }) => (
+    <TouchableOpacity
+      style={styles.languageItem}
+      onPress={() => handleLanguageSelect(item.code)}>
+      <Text style={styles.languageText}>{item.name}</Text>
+      {currentLanguage === item.code && (
+        <Icon name="check" size={20} color="#e16e2b" />
+      )}
+    </TouchableOpacity>
+  );
+
+  const renderHomeMediaGallery = () => {
+    if (homeMediaLoading) {
+      return (
+        <View style={styles.homeMediaContainer}>
+          <View style={styles.homeMediaLoadingState}>
+            <ActivityIndicator size="large" color="#e16e2b" />
+            <Text style={styles.loadingText}>Loading gallery...</Text>
+          </View>
+        </View>
+      );
     }
 
-    navigation.navigate('Notifications', {
-      regdMobileNo,
-      userEmail: info.loggedin_email,
-    });
-  } catch (error) {
-    console.error('❌ Error opening notifications:', error);
-    Alert.alert('Error', 'Could not open notifications. Please try again.');
-  }
-};
+    const showAddButton = isAdmin && homeMediaData && (homeMediaData.length === 0 || homeMediaData.length >= 1);
 
-const renderLanguageItem = ({ item }) => (
-  <TouchableOpacity
-    style={styles.languageItem}
-    onPress={() => handleLanguageSelect(item.code)}>
-    <Text style={styles.languageText}>{item.name}</Text>
-    {currentLanguage === item.code && (
-      <Icon name="check" size={20} color="#e16e2b" />
-    )}
-  </TouchableOpacity>
-);
-const renderHomeMediaGallery = () => {
-  if (homeMediaLoading) {
     return (
-      <View style={styles.homeMediaContainer}>
-        <View style={styles.homeMediaLoadingState}>
-          <ActivityIndicator size="large" color="#e16e2b" />
-          <Text style={styles.loadingText}>Loading gallery...</Text>
+      <>
+        <View style={styles.homeMediaContainer}>
+          <ScrollView
+            ref={scrollViewRef}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.homeMediaScrollContent}
+            scrollEnabled={isAdmin}
+            onScrollBeginDrag={() => {
+              if (!isAdmin && autoScrollInterval.current) {
+                clearInterval(autoScrollInterval.current);
+              }
+            }}
+            onScrollEndDrag={() => {
+              if (!isAdmin && homeMediaData && homeMediaData.length > 1) {
+                setTimeout(() => {
+                  autoScrollInterval.current = setInterval(() => {
+                    setCurrentBannerIndex((prevIndex) => {
+                      const nextIndex = (prevIndex + 1) % homeMediaData.length;
+                      if (scrollViewRef.current) {
+                        scrollViewRef.current.scrollTo({
+                          x: nextIndex * (330 + 15),
+                          animated: true,
+                        });
+                      }
+                      return nextIndex;
+                    });
+                  }, 3000);
+                }, 5000);
+              }
+            }}
+          >
+            {homeMediaData && Array.isArray(homeMediaData) && homeMediaData.map((item, index) => {
+              if (!item || !item.media_file) {
+                return null;
+              }
+
+              return (
+                <HomeMediaImage
+                  key={item._id || item.id || `home-media-${index}`}
+                  item={item}
+                  index={index}
+                  memberId={regdMobileNo}
+                  onEdit={handleEdit}
+                  onDelete={handleDelete}
+                  isAdmin={isAdmin}
+                />
+              );
+            })}
+
+            {/* Add New Button - Show only for admin */}
+            {showAddButton && (
+              <TouchableOpacity
+                style={styles.homeMediaAddButton}
+                onPress={() => setAddMediaModalVisible(true)}
+                activeOpacity={0.7}
+              >
+                <View style={styles.homeMediaAddContent}>
+                  <Icon name="add-circle" size={48} color="#e16e2b" />
+                  <Text style={styles.homeMediaAddText}>
+                    {homeMediaData.length === 0 ? 'Add Banner' : 'Add New'}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            )}
+          </ScrollView>
+
+          {/* Pagination dots for non-admin users */}
+          {!isAdmin && homeMediaData && homeMediaData.length > 1 && (
+            <View style={styles.paginationDots}>
+              {homeMediaData.map((_, index) => (
+                <View
+                  key={`dot-${index}`}
+                  style={[
+                    styles.paginationDot,
+                    index === currentBannerIndex && styles.paginationDotActive
+                  ]}
+                />
+              ))}
+            </View>
+          )}
         </View>
-      </View>
+
+        {/* Edit Modal for existing home media */}
+        {isAdmin && (
+          <EditHomeMediaModal
+            visible={editModalVisible}
+            item={selectedItem}
+            onClose={() => {
+              setEditModalVisible(false);
+              setSelectedItem(null);
+            }}
+            onSave={handleSave}
+          />
+        )}
+
+        {/* Add Modal for new home media */}
+        {isAdmin && (
+          <AddHomeMediaModal
+            visible={addMediaModalVisible}
+            onClose={() => setAddMediaModalVisible(false)}
+            onSave={handleAddMedia}
+          />
+        )}
+      </>
     );
-  }
+  };
 
-  const showAddButton = isAdmin && homeMediaData && (homeMediaData.length === 0 || homeMediaData.length >= 1);
+  // Shared header row for "Latest News" title + History icon button.
+  const renderNewsSectionHeader = () => (
+    <View style={styles.newsSectionHeaderRow}>
+      <TranslatableText style={[styles.sectionTitle, { fontSize: fontSize + 2, marginBottom: 0 }]}>
+        Latest News
+      </TranslatableText>
+      <TouchableOpacity
+        style={styles.historyIconButton}
+        onPress={() =>
+          navigation.navigate('NewsHistory', {
+            regdMobileNo,
+            userEmail,
+          })
+        }
+        activeOpacity={0.7}
+      >
+        <Icon name="history" size={20} color="#e16e2b" />
+        <Text style={styles.historyIconText}>History</Text>
+      </TouchableOpacity>
+    </View>
+  );
 
-  return (
-    <>
-      <View style={styles.homeMediaContainer}>
-        <ScrollView 
-          ref={scrollViewRef} // ✅ Add ref
-          horizontal 
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.homeMediaScrollContent}
-          // ✅ Disable manual scrolling for non-admin users (optional)
-          scrollEnabled={isAdmin}
-          // ✅ Handle manual scroll (pause auto-scroll temporarily)
-          onScrollBeginDrag={() => {
-            if (!isAdmin && autoScrollInterval.current) {
-              clearInterval(autoScrollInterval.current);
-            }
-          }}
-          // ✅ Resume auto-scroll after manual scroll ends
-          onScrollEndDrag={() => {
-            if (!isAdmin && homeMediaData && homeMediaData.length > 1) {
-              setTimeout(() => {
-                autoScrollInterval.current = setInterval(() => {
-                  setCurrentBannerIndex((prevIndex) => {
-                    const nextIndex = (prevIndex + 1) % homeMediaData.length;
-                    if (scrollViewRef.current) {
-                      scrollViewRef.current.scrollTo({
-                        x: nextIndex * (330 + 15),
-                        animated: true,
-                      });
-                    }
-                    return nextIndex;
-                  });
-                }, 3000);
-              }, 5000); // Resume after 5 seconds
-            }
+  const renderNewsSection = () => {
+    const newsItems = Array.isArray(latestNewsData) ? latestNewsData : [];
+
+    // Loading state
+    if (newsLoading) {
+      return (
+        <View
+          style={styles.newsSection}
+          onLayout={(event) => {
+            newsSectionY.current = event.nativeEvent.layout.y;
           }}
         >
-          {/* Render existing home media items */}
-          {homeMediaData && Array.isArray(homeMediaData) && homeMediaData.map((item, index) => {
-            if (!item || !item.media_file) {
-              return null;
-            }
-            
-            return (
-              <HomeMediaImage
-                key={item._id || item.id || `home-media-${index}`}
-                item={item}
-                index={index}
-                memberId={regdMobileNo}
-                onEdit={handleEdit}
-                onDelete={handleDelete}
-                isAdmin={isAdmin}
-              />
-            );
-          })}
-
-          {/* Add New Button - Show only for admin */}
-          {showAddButton && (
-            <TouchableOpacity
-              style={styles.homeMediaAddButton}
-              onPress={() => setAddMediaModalVisible(true)}
-              activeOpacity={0.7}
-            >
-              <View style={styles.homeMediaAddContent}>
-                <Icon name="add-circle" size={48} color="#e16e2b" />
-                <Text style={styles.homeMediaAddText}>
-                  {homeMediaData.length === 0 ? 'Add Banner' : 'Add New'}
-                </Text>
-              </View>
-            </TouchableOpacity>
-          )}
-        </ScrollView>
-
-        {/* ✅ Optional: Add pagination dots for non-admin users */}
-        {!isAdmin && homeMediaData && homeMediaData.length > 1 && (
-          <View style={styles.paginationDots}>
-            {homeMediaData.map((_, index) => (
-              <View
-                key={`dot-${index}`}
-                style={[
-                  styles.paginationDot,
-                  index === currentBannerIndex && styles.paginationDotActive
-                ]}
-              />
-            ))}
+          {renderNewsSectionHeader()}
+          <View style={styles.newsCard}>
+            <View style={styles.emptyNewsState}>
+              <ActivityIndicator size="large" color="#e16e2b" />
+              <Text style={styles.emptyStateText}>Loading latest news...</Text>
+            </View>
           </View>
-        )}
-      </View>
+        </View>
+      );
+    }
 
-      {/* Edit Modal for existing home media */}
-      {isAdmin && (
-        <EditHomeMediaModal
-          visible={editModalVisible}
-          item={selectedItem}
-          onClose={() => {
-            setEditModalVisible(false);
-            setSelectedItem(null);
+    // Empty state
+    if (newsItems.length === 0) {
+      return (
+        <View
+          style={styles.newsSection}
+          onLayout={(event) => {
+            newsSectionY.current = event.nativeEvent.layout.y;
           }}
-          onSave={handleSave}
-        />
-      )}
+        >
+          {renderNewsSectionHeader()}
 
-      {/* Add Modal for new home media */}
-      {isAdmin && (
-        <AddHomeMediaModal
-          visible={addMediaModalVisible}
-          onClose={() => setAddMediaModalVisible(false)}
-          onSave={handleAddMedia}
-        />
-      )}
-    </>
-  );
-};
+          <View style={styles.newsCard}>
+            <View style={styles.emptyNewsState}>
+              <Icon name="article" size={48} color="#bdc3c7" />
+              <Text style={styles.emptyStateText}>No latest news available</Text>
+              {isAdmin && (
+                <TouchableOpacity
+                  style={styles.addFirstNewsButton}
+                  onPress={() => setAddNewsModalVisible(true)}
+                  activeOpacity={0.7}
+                >
+                  <Icon name="add-circle" size={24} color="#e16e2b" />
+                  <Text style={styles.addFirstNewsText}>Add First News</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        </View>
+      );
+    }
 
-// ✅ NEW: Shared header row for "Latest News" title + History icon button.
-// Tapping History navigates to NewsHistoryScreen ('NewsHistory' route),
-// passing the current regdMobileNo/userEmail so it doesn't have to re-resolve them.
-const renderNewsSectionHeader = () => (
-  <View style={styles.newsSectionHeaderRow}>
-    <TranslatableText style={[styles.sectionTitle, { fontSize: fontSize + 2, marginBottom: 0 }]}>
-      Latest News
-    </TranslatableText>
-    <TouchableOpacity
-      style={styles.historyIconButton}
-      onPress={() =>
-        navigation.navigate('NewsHistory', {
-          regdMobileNo,
-          userEmail,
-        })
-      }
-      activeOpacity={0.7}
-    >
-      <Icon name="history" size={20} color="#e16e2b" />
-      <Text style={styles.historyIconText}>History</Text>
-    </TouchableOpacity>
-  </View>
-);
-
-const renderNewsSection = () => {
-  // ✅ SAFE: Handle undefined/null/non-array cases
-  const newsItems = Array.isArray(latestNewsData) ? latestNewsData : [];
-
-  // Show loading state
-  if (newsLoading) {
     return (
-      <View 
+      <View
         style={styles.newsSection}
         onLayout={(event) => {
           newsSectionY.current = event.nativeEvent.layout.y;
         }}
       >
         {renderNewsSectionHeader()}
-        <View style={styles.newsCard}>
-          <View style={styles.emptyNewsState}>
-            <ActivityIndicator size="large" color="#e16e2b" />
-            <Text style={styles.emptyStateText}>Loading latest news...</Text>
-          </View>
-        </View>
+
+        {newsItems.map((item, index) => {
+          if (!item) return null;
+
+          const newsDate = item.createdAt
+            ? new Date(item.createdAt).toLocaleDateString('en-IN', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric'
+              })
+            : 'Recent';
+
+          // Show the "respond" button when this LN item's user_input === 'Yes'
+          // (case-insensitive), it has a custom_text label, AND the user hasn't
+          // already successfully responded to this item.
+          const itemId = item._id || item.id;
+          const shouldShowRespondButton =
+            item.user_input &&
+            String(item.user_input).trim().toLowerCase() === 'yes' &&
+            item.custom_text &&
+            String(item.custom_text).trim() !== '' &&
+            !respondedNewsIds.has(itemId);
+          const isResponding = respondingNewsId === itemId;
+
+          return (
+            <View key={item._id || `news-${index}`} style={styles.newsCard}>
+              {isAdmin && (
+                <TouchableOpacity
+                  style={styles.newsMenuButton}
+                  onPress={(event) => {
+                    const { pageX, pageY } = event.nativeEvent;
+                    setNewsMenuPosition({ x: pageX, y: pageY + 10 });
+                    setSelectedNewsItem(item);
+                    setNewsMenuVisible(true);
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.newsMenuIcon}>⋮</Text>
+                </TouchableOpacity>
+              )}
+
+              <View style={styles.newsHeaderRow}>
+                <View style={styles.newsHeader}>
+                  <Icon name="campaign" size={20} color="#e16e2b" />
+                  <TranslatableText style={[styles.newsTitle, { fontSize: fontSize, flex: 1, marginLeft: 8 }]}>
+                    {item.media_header || 'No Title'}
+                  </TranslatableText>
+                </View>
+              </View>
+
+              <Text style={[styles.newsDate, { fontSize: fontSize - 2 }]}>
+                {newsDate}
+              </Text>
+
+              <TranslatableText
+                style={[styles.newsDescription, { fontSize: fontSize - 2 }]}
+                numberOfLines={3}
+              >
+                {item.media_narration || 'No description available'}
+              </TranslatableText>
+
+              {item.media_url && item.media_url.trim() !== '' && (
+                <TouchableOpacity
+                  style={styles.readMoreButton}
+                  onPress={() => {
+                    if (item.media_url) {
+                      Linking.openURL(item.media_url).catch(err => {
+                        console.error('Failed to open URL:', err);
+                        Alert.alert('Error', 'Could not open the link');
+                      });
+                    }
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <TranslatableText style={styles.readMoreText}>
+                    Read More
+                  </TranslatableText>
+                  <Icon name="arrow-forward" size={14} color="#e16e2b" />
+                </TouchableOpacity>
+              )}
+
+              {/* Small "custom_text" response button, only for LN items where
+                  user_input === 'Yes'. Fetches lat/long and calls the respond API. */}
+              {shouldShowRespondButton && (
+                <TouchableOpacity
+                  style={styles.newsRespondButton}
+                  onPress={() => handleNewsRespond(item)}
+                  activeOpacity={0.7}
+                  disabled={isResponding}
+                >
+                  {isResponding ? (
+                    <ActivityIndicator size="small" color="#fff" />
+                  ) : (
+                    <Text style={styles.newsRespondButtonText}>
+                      {item.custom_text}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              )}
+            </View>
+          );
+        })}
+
+        {isAdmin && (
+          <TouchableOpacity
+            style={styles.addNewsButtonBottom}
+            onPress={() => setAddNewsModalVisible(true)}
+            activeOpacity={0.7}
+          >
+            <Icon name="add-circle" size={24} color="#e16e2b" />
+            <Text style={styles.addNewsButtonBottomText}>Add Latest News</Text>
+          </TouchableOpacity>
+        )}
+
+        {/* Admin controls */}
+        {isAdmin && (
+          <>
+            <ThreeDotMenu
+              visible={newsMenuVisible}
+              position={newsMenuPosition}
+              onEdit={() => {
+                setNewsMenuVisible(false);
+                if (selectedNewsItem) {
+                  handleNewsEdit(selectedNewsItem);
+                }
+              }}
+              onDelete={() => {
+                setNewsMenuVisible(false);
+                if (selectedNewsItem) {
+                  Alert.alert(
+                    'Delete News',
+                    'Are you sure you want to delete this news item?',
+                    [
+                      { text: 'Cancel', style: 'cancel' },
+                      {
+                        text: 'Yes',
+                        onPress: () => handleNewsDelete(selectedNewsItem),
+                        style: 'destructive'
+                      }
+                    ]
+                  );
+                }
+              }}
+              onDismiss={() => {
+                setNewsMenuVisible(false);
+                setSelectedNewsItem(null);
+              }}
+            />
+
+            <EditNewsModal
+              visible={editNewsModalVisible}
+              item={selectedNewsItem}
+              onClose={() => {
+                setEditNewsModalVisible(false);
+                setSelectedNewsItem(null);
+              }}
+              onSave={handleNewsSave}
+            />
+          </>
+        )}
       </View>
     );
-  }
-
-// Show empty state
-if (newsItems.length === 0) {
-  return (
-    <View 
-      style={styles.newsSection}
-      onLayout={(event) => {
-        newsSectionY.current = event.nativeEvent.layout.y;
-      }}
-    >
-      {renderNewsSectionHeader()}
-      
-      <View style={styles.newsCard}>
-        <View style={styles.emptyNewsState}>
-          <Icon name="article" size={48} color="#bdc3c7" />
-          <Text style={styles.emptyStateText}>No latest news available</Text>
-          {isAdmin && (
-            <TouchableOpacity
-              style={styles.addFirstNewsButton}
-              onPress={() => {
-                console.log('➕ Add First News button pressed');
-                setAddNewsModalVisible(true);
-              }}
-              activeOpacity={0.7}
-            >
-              <Icon name="add-circle" size={24} color="#e16e2b" />
-              <Text style={styles.addFirstNewsText}>Add First News</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
-    </View>
-  );
-}
-
-
-
-  return (
-    <View 
-      style={styles.newsSection}
-      onLayout={(event) => {
-        newsSectionY.current = event.nativeEvent.layout.y;
-      }}
-    >
-      {renderNewsSectionHeader()}
-      
-      {newsItems.map((item, index) => {
-        // ✅ ADD: Safety check for item
-        if (!item) return null;
-        
-        const newsDate = item.createdAt 
-          ? new Date(item.createdAt).toLocaleDateString('en-IN', {
-              day: 'numeric',
-              month: 'short',
-              year: 'numeric'
-            })
-          : 'Recent';
-
-        // ✅ NEW: Determine whether to show the "respond" button.
-        // Shown when this LN item's user_input === 'Yes' (case-insensitive),
-        // it has a custom_text value to use as the button label, AND the
-        // user hasn't already successfully responded to this item.
-        const itemId = item._id || item.id;
-        const shouldShowRespondButton =
-          item.user_input &&
-          String(item.user_input).trim().toLowerCase() === 'yes' &&
-          item.custom_text &&
-          String(item.custom_text).trim() !== '' &&
-          !respondedNewsIds.has(itemId);
-        const isResponding = respondingNewsId === itemId;
-
-        return (
-          <View key={item._id || `news-${index}`} style={styles.newsCard}>
-            {/* rest of your news card code remains the same */}
-            {isAdmin && (
-              <TouchableOpacity 
-                style={styles.newsMenuButton}
-                onPress={(event) => {
-                  const { pageX, pageY } = event.nativeEvent;
-                  setNewsMenuPosition({ x: pageX, y: pageY + 10 });
-                  setSelectedNewsItem(item);
-                  setNewsMenuVisible(true);
-                }}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.newsMenuIcon}>⋮</Text>
-              </TouchableOpacity>
-            )}
-
-            <View style={styles.newsHeaderRow}>
-              <View style={styles.newsHeader}>
-                <Icon name="campaign" size={20} color="#e16e2b" />
-                <TranslatableText style={[styles.newsTitle, { fontSize: fontSize, flex: 1, marginLeft: 8 }]}>
-                  {item.media_header || 'No Title'}
-                </TranslatableText>
-              </View>
-            </View>
-            
-            <Text style={[styles.newsDate, { fontSize: fontSize - 2 }]}>
-              {newsDate}
-            </Text>
-            
-            <TranslatableText 
-              style={[styles.newsDescription, { fontSize: fontSize - 2 }]}
-              numberOfLines={3}
-            >
-              {item.media_narration || 'No description available'}
-            </TranslatableText>
-
-            {item.media_url && item.media_url.trim() !== '' && (
-              <TouchableOpacity
-                style={styles.readMoreButton}
-                onPress={() => {
-                  if (item.media_url) {
-                    Linking.openURL(item.media_url).catch(err => {
-                      console.error('Failed to open URL:', err);
-                      Alert.alert('Error', 'Could not open the link');
-                    });
-                  }
-                }}
-                activeOpacity={0.7}
-              >
-                <TranslatableText style={styles.readMoreText}>
-                  Read More
-                </TranslatableText>
-                <Icon name="arrow-forward" size={14} color="#e16e2b" />
-              </TouchableOpacity>
-            )}
-
-            {/* ✅ NEW: Small "custom_text" response button, only for LN items
-                where user_input === 'Yes'. Tapping it fetches the current
-                lat/long and calls the Create Announcement (respond) API. */}
-            {shouldShowRespondButton && (
-              <TouchableOpacity
-                style={styles.newsRespondButton}
-                onPress={() => handleNewsRespond(item)}
-                activeOpacity={0.7}
-                disabled={isResponding}
-              >
-                {isResponding ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <Text style={styles.newsRespondButtonText}>
-                    {item.custom_text}
-                  </Text>
-                )}
-              </TouchableOpacity>
-            )}
-          </View>
-        );
-      })}
-
-      {isAdmin && (
-        <TouchableOpacity
-          style={styles.addNewsButtonBottom}
-          onPress={() => {
-            console.log('➕ Add News button pressed (bottom)');
-            setAddNewsModalVisible(true);
-          }}
-          activeOpacity={0.7}
-        >
-          <Icon name="add-circle" size={24} color="#e16e2b" />
-          <Text style={styles.addNewsButtonBottomText}>Add Latest News</Text>
-        </TouchableOpacity>
-      )}
-
-
-      {/* Admin controls - rest remains the same */}
-      {isAdmin && (
-        <>
-          <ThreeDotMenu
-            visible={newsMenuVisible}
-            position={newsMenuPosition}
-            onEdit={() => {
-              setNewsMenuVisible(false);
-              if (selectedNewsItem) {
-                handleNewsEdit(selectedNewsItem);
-              }
-            }}
-            onDelete={() => {
-              setNewsMenuVisible(false);
-              if (selectedNewsItem) {
-                Alert.alert(
-                  'Delete News',
-                  'Are you sure you want to delete this news item?',
-                  [
-                    { text: 'Cancel', style: 'cancel' },
-                    { 
-                      text: 'Yes', 
-                      onPress: () => handleNewsDelete(selectedNewsItem),
-                      style: 'destructive'
-                    }
-                  ]
-                );
-              }
-            }}
-            onDismiss={() => {
-              setNewsMenuVisible(false);
-              setSelectedNewsItem(null);
-            }}
-          />
-
-          <EditNewsModal
-            visible={editNewsModalVisible}
-            item={selectedNewsItem}
-            onClose={() => {
-              setEditNewsModalVisible(false);
-              setSelectedNewsItem(null);
-            }}
-            onSave={handleNewsSave}
-          />
-         
-        </>
-      )}
-    </View>
-  );
-};
-
-const renderDebugSection = () => {
-  return null; // ✅ REMOVED Debug Section
-};
-// Add this button somewhere
-<Button
-  title="Test Crash"
-  onPress={() => crashlytics().crash()}
-/>
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -2105,7 +1878,7 @@ const renderDebugSection = () => {
           onPress={() => navigation.openDrawer()}>
           <Icon name="menu" size={35} color="#fff" />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { fontSize: 19 }]}>{clientAppName}</Text>
+        <Text style={[styles.headerTitle, { fontSize: 19 }]}>{}SanjayJaiswal</Text>
 
         <View style={styles.rightHeaderSection}>
           <TouchableOpacity
@@ -2122,7 +1895,6 @@ const renderDebugSection = () => {
             onPress={() => setIsLanguageModalVisible(true)}>
             <Icon name="translate" size={24} color="#fff" />
           </TouchableOpacity>
-          {/* ✅ UPDATED: opens the Notifications screen (login required) */}
           <NotificationIcon
             onPress={handleNotificationPress}
             badgeCount={3}
@@ -2130,52 +1902,73 @@ const renderDebugSection = () => {
           />
         </View>
       </View>
-{isTranslating && (
-  <View style={styles.translationLoadingBar}>
-    <ActivityIndicator size="small" color="#e16e2b" />
-    <Text style={styles.translationLoadingText}>Translating...</Text>
-  </View>
-)}
+      {isTranslating && (
+        <View style={styles.translationLoadingBar}>
+          <ActivityIndicator size="small" color="#e16e2b" />
+          <Text style={styles.translationLoadingText}>Translating...</Text>
+        </View>
+      )}
 
       <ScrollView style={styles.content} ref={mainScrollViewRef}>
-      <View style={styles.welcomeSection}>
-   <TranslatableText style={[styles.welcomeSubtitle, { fontSize: fontSize+8 }]}>
-    Welcome to {clientAppName} App
-  </TranslatableText>
-  <TranslatableText style={[styles.welcomeDescription, { fontSize: fontSize - 2 }]}>
-    Stay connected with your leader and community. Get updates, provide feedback, and engage with local initiatives.
-  </TranslatableText>
-</View>
+        <View style={styles.welcomeSection}>
+          <TranslatableText style={[styles.welcomeSubtitle, { fontSize: fontSize + 8 }]}>
+            Welcome to {} SanjayJaiswal App
+          </TranslatableText>
+          <TranslatableText style={[styles.welcomeDescription, { fontSize: fontSize - 2 }]}>
+            Stay connected with your leader and community. Get updates, provide feedback, and engage with local initiatives.
+          </TranslatableText>
+        </View>
 
         <View style={styles.quickActionsSection}>
-  <TranslatableText style={[styles.sectionTitle, { fontSize: fontSize + 2 }]}>
-    Quick Actions
-  </TranslatableText>
-  <View style={styles.quickActionsGrid}>
-    {quickActions.map((item) => (
-      <TouchableOpacity
-        key={item.id}
-        style={styles.quickActionCard}
-        onPress={() => handleQuickAction(item)}
-      >
-        <Icon name={item.icon} size={32} color="#e16e2b" />
-        <TranslatableText 
-          style={[styles.quickActionText, { fontSize: fontSize - 2 }]}
-          cacheKey={item.titleKey}
-        >
-          {item.title}
-        </TranslatableText>
-      </TouchableOpacity>
-    ))}
-  </View>
-</View>
+          <TranslatableText style={[styles.sectionTitle, { fontSize: fontSize + 2 }]}>
+            Quick Actions
+          </TranslatableText>
+          <View style={styles.quickActionsGrid}>
+            {quickActions.map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                style={styles.quickActionCard}
+                onPress={() => handleQuickAction(item)}
+              >
+                <Icon name={item.icon} size={32} color="#e16e2b" />
+                <TranslatableText
+                  style={[styles.quickActionText, { fontSize: fontSize - 2 }]}
+                  cacheKey={item.titleKey}
+                >
+                  {item.title}
+                </TranslatableText>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
 
         {renderHomeMediaGallery()}
         {renderNewsSection()}
-       
 
-
-    
+        {/* Disclaimer - bottom of Home screen */}
+        <View style={styles.disclaimerSection}>
+          <Text style={styles.disclaimerTitle}>Disclaimer</Text>
+          <Text style={styles.disclaimerText}>
+            {'\u2022'} The Leader App, herein named as SanjayJaiswalApp, is a demonstration/prototype, not an official political or public representative platform.
+          </Text>
+          <Text style={styles.disclaimerText}>
+            {'\u2022'} Hon'ble Member of Parliament, Shri Sanjay Jaiswal's name and associated information are used strictly for illustrative purposes.
+          </Text>
+          <Text style={styles.disclaimerText}>
+            {'\u2022'} The app is not affiliated with, endorsed by, or authorized by Shri Sanjay Jaiswal or the BJP.
+          </Text>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => {
+              Linking.openURL(DISCLAIMER_URL).catch(err => {
+                console.error('Failed to open disclaimer URL:', err);
+                Alert.alert('Error', 'Could not open the link');
+              });
+            }}
+          >
+            <Text style={styles.disclaimerLink}>{DISCLAIMER_URL}</Text>
+          </TouchableOpacity>
+        </View>
       </ScrollView>
 
       <TouchableOpacity
@@ -2184,15 +1977,15 @@ const renderDebugSection = () => {
         <Icon name="chat" size={28} color="#fff" />
       </TouchableOpacity>
 
-      {/* ✅ ADD THIS - Floating Profiler Button (Admin Only) */}
-{isAdmin && (
-  <TouchableOpacity
-    style={styles.profilerButton}
-    onPress={() => navigation.navigate('AppProfiler')}
-  >
-    <Text style={styles.profilerButtonText}>📊</Text>
-  </TouchableOpacity>
-)}
+      {/* Floating Profiler Button (Admin Only) */}
+      {isAdmin && (
+        <TouchableOpacity
+          style={styles.profilerButton}
+          onPress={() => navigation.navigate('AppProfiler')}
+        >
+          <Text style={styles.profilerButtonText}>📊</Text>
+        </TouchableOpacity>
+      )}
 
       <Modal
         visible={isLanguageModalVisible}
@@ -2220,12 +2013,13 @@ const renderDebugSection = () => {
           </View>
         </TouchableOpacity>
       </Modal>
-       {/* ✅ NEW: Add News Modal */}
-          <AddLatestNewsModal
-            visible={addNewsModalVisible}
-            onClose={() => setAddNewsModalVisible(false)}
-            onSave={handleAddLatestNews}
-          />
+
+      {/* Add News Modal */}
+      <AddLatestNewsModal
+        visible={addNewsModalVisible}
+        onClose={() => setAddNewsModalVisible(false)}
+        onSave={handleAddLatestNews}
+      />
     </SafeAreaView>
   );
 };
@@ -2248,7 +2042,6 @@ const styles = StyleSheet.create({
   content: { flex: 1, backgroundColor: '#f5f5f5' },
   welcomeSection: { backgroundColor: '#e16e2b', padding: 20, marginBottom: 20 },
   welcomeTitle: { fontWeight: 'bold', color: '#fff', marginBottom: 8 },
-  welcomeSubtitle: { color: '#fff', opacity: 0.9 },
   quickActionsSection: { paddingHorizontal: 20, marginBottom: 20 },
   sectionTitle: { fontWeight: 'bold', color: '#333', marginBottom: 15 },
   quickActionsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
@@ -2268,7 +2061,6 @@ const styles = StyleSheet.create({
   },
   quickActionText: { color: '#333', textAlign: 'center', marginTop: 8, fontWeight: '500' },
   newsSection: { paddingHorizontal: 20, marginBottom: 20 },
-  // ✅ NEW: Row that holds "Latest News" title + History icon button
   newsSectionHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -2315,7 +2107,6 @@ const styles = StyleSheet.create({
     borderTopColor: '#f0f0f0',
   },
   readMoreText: { color: '#e16e2b', fontSize: 14, fontWeight: '600', marginRight: 4 },
-  // ✅ NEW: Small custom_text respond button shown on LN items with user_input === 'Yes'
   newsRespondButton: {
     flexDirection: 'row',
     alignSelf: 'flex-start',
@@ -2358,27 +2149,26 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
   },
 
-  // ✅ ADD THESE TWO NEW STYLES
-profilerButton: {
-  position: 'absolute',
-  bottom: 80,  // Above chat button
-  right: 10,
-  width: 60,
-  height: 60,
-  borderRadius: 30,
-  backgroundColor: '#2c3e50',
-  justifyContent: 'center',
-  alignItems: 'center',
-  elevation: 5,
-  shadowColor: '#000',
-  shadowOffset: { width: 0, height: 2 },
-  shadowOpacity: 0.3,
-  shadowRadius: 4,
-},
-profilerButtonText: {
-  fontSize: 28,
-},
-  
+  profilerButton: {
+    position: 'absolute',
+    bottom: 80, // Above chat button
+    right: 10,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#2c3e50',
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+  },
+  profilerButtonText: {
+    fontSize: 28,
+  },
+
   // Language Modal Styles
   languageList: { maxHeight: 200 },
   languageItem: {
@@ -2476,17 +2266,17 @@ profilerButtonText: {
   dropdownSeparator: { height: 1, backgroundColor: '#ecf0f1', marginHorizontal: 8 },
 
   // Edit Modal Styles
-  modalOverlay: { 
-    flex: 1, 
-    backgroundColor: 'rgba(0, 0, 0, 0.5)', 
-    justifyContent: 'center', 
-    alignItems: 'center' 
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center'
   },
-  modalContainer: { 
-    width: '90%', 
-    maxHeight: '80%', 
-    backgroundColor: '#fff', 
-    borderRadius: 12, 
+  modalContainer: {
+    width: '90%',
+    maxHeight: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
     overflow: 'hidden',
     elevation: 10,
     shadowColor: '#000',
@@ -2494,37 +2284,37 @@ profilerButtonText: {
     shadowOpacity: 0.3,
     shadowRadius: 10,
   },
-  modalHeader: { 
-    flexDirection: 'row', 
-    justifyContent: 'space-between', 
-    alignItems: 'center', 
-    padding: 20, 
-    borderBottomWidth: 1, 
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 20,
+    borderBottomWidth: 1,
     borderBottomColor: '#eee',
     backgroundColor: '#f8f9fa',
   },
   modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#2c3e50' },
   closeButton: { fontSize: 28, color: '#7f8c8d', fontWeight: '300' },
   modalContent: { padding: 20, maxHeight: 400 },
-  label: { 
-    fontSize: 14, 
-    fontWeight: '600', 
-    color: '#34495e', 
-    marginBottom: 8, 
-    marginTop: 10 
+  label: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#34495e',
+    marginBottom: 8,
+    marginTop: 10
   },
-  input: { 
-    borderWidth: 1, 
-    borderColor: '#ddd', 
-    borderRadius: 8, 
-    padding: 12, 
-    fontSize: 16, 
-    color: '#2c3e50', 
+  input: {
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 16,
+    color: '#2c3e50',
     backgroundColor: '#f9f9f9',
     marginBottom: 8,
   },
   textArea: { height: 100, textAlignVertical: 'top', paddingTop: 12 },
-  
+
   // Image Picker Button
   imagePickerButton: {
     flexDirection: 'row',
@@ -2543,7 +2333,7 @@ profilerButtonText: {
     fontWeight: '600',
     marginLeft: 10,
   },
-  
+
   // Image Preview
   selectedImagePreview: {
     marginTop: 10,
@@ -2566,29 +2356,29 @@ profilerButtonText: {
     textAlign: 'center',
   },
 
-  modalFooter: { 
-    flexDirection: 'row', 
-    padding: 20, 
-    borderTopWidth: 1, 
-    borderTopColor: '#eee', 
+  modalFooter: {
+    flexDirection: 'row',
+    padding: 20,
+    borderTopWidth: 1,
+    borderTopColor: '#eee',
     gap: 10,
     backgroundColor: '#f8f9fa',
   },
-  modalButton: { 
-    flex: 1, 
-    padding: 15, 
-    borderRadius: 8, 
+  modalButton: {
+    flex: 1,
+    padding: 15,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 50,
   },
-  cancelButton: { 
+  cancelButton: {
     backgroundColor: '#ecf0f1',
     borderWidth: 1,
     borderColor: '#bdc3c7',
   },
   cancelButtonText: { color: '#7f8c8d', fontSize: 16, fontWeight: '600' },
-  saveButton: { 
+  saveButton: {
     backgroundColor: '#e16e2b',
     elevation: 2,
     shadowColor: '#e16e2b',
@@ -2597,253 +2387,178 @@ profilerButtonText: {
     shadowRadius: 4,
   },
 
-  // Add these to your existing styles object
-newsMenuButton: {
-  position: 'absolute',
-  top: 10,
-  right: 10,
-  backgroundColor: 'rgba(255, 255, 255, 0.9)',
-  width: 32,
-  height: 32,
-  borderRadius: 16,
-  justifyContent: 'center',
-  alignItems: 'center',
-  zIndex: 10,
-  elevation: 3,
-  shadowColor: '#000',
-  shadowOffset: { width: 0, height: 2 },
-  shadowOpacity: 0.2,
-  shadowRadius: 3,
-},
-newsMenuIcon: {
-  fontSize: 18,
-  color: '#2c3e50',
-  fontWeight: 'bold',
-  lineHeight: 18,
-},
-  saveButtonText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
-  // Add these to the styles object:
-
-homeMediaAddButton: {
-  width: 330,
-  height: 200,
-  marginRight: 15,
-  borderRadius: 12,
-  backgroundColor: '#f8f9fa',
-  borderWidth: 2,
-  borderColor: '#e16e2b',
-  borderStyle: 'dashed',
-  justifyContent: 'center',
-  alignItems: 'center',
-},
-homeMediaAddContent: {
-  alignItems: 'center',
-},
-homeMediaAddText: {
-  marginTop: 10,
-  fontSize: 16,
-  fontWeight: '600',
-  color: '#e16e2b',
-},
- welcomeSubtitle: { 
-    color: '#fff', 
-    opacity: 0.9,
-    fontWeight: '600' // ✅ Make it slightly bold
+  newsMenuButton: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 10,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
   },
-  
-  // ✅ ADD THIS NEW STYLE
-  welcomeDescription: { 
-    color: '#fff', 
+  newsMenuIcon: {
+    fontSize: 18,
+    color: '#2c3e50',
+    fontWeight: 'bold',
+    lineHeight: 18,
+  },
+  saveButtonText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+
+  homeMediaAddButton: {
+    width: 330,
+    height: 200,
+    marginRight: 15,
+    borderRadius: 12,
+    backgroundColor: '#f8f9fa',
+    borderWidth: 2,
+    borderColor: '#e16e2b',
+    borderStyle: 'dashed',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  homeMediaAddContent: {
+    alignItems: 'center',
+  },
+  homeMediaAddText: {
+    marginTop: 10,
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#e16e2b',
+  },
+  welcomeSubtitle: {
+    color: '#fff',
+    opacity: 0.9,
+    fontWeight: '600'
+  },
+
+  welcomeDescription: {
+    color: '#fff',
     opacity: 0.85,
     marginTop: 4,
     lineHeight: 20
   },
-  
-  // Test Crash Section Styles
-  testCrashSection: {
-    margin: 20,
-    marginBottom: 100,
-    padding: 20,
-    backgroundColor: '#fff3cd',
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#ffc107',
-    borderStyle: 'dashed',
+
+  paginationDots: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 10,
+    gap: 8,
   },
-  testCrashTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#856404',
-    marginBottom: 15,
-    textAlign: 'center',
+  paginationDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#d1d5db',
   },
-  testCrashButton: {
+  paginationDotActive: {
+    width: 24,
+    backgroundColor: '#e16e2b',
+  },
+  newsHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: 8,
+  },
+  translationLoadingBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#dc3545',
-    padding: 16,
+    backgroundColor: '#fff3cd',
+    paddingVertical: 8,
+    paddingHorizontal: 15,
+    gap: 10,
+  },
+  translationLoadingText: {
+    fontSize: 14,
+    color: '#856404',
+    fontWeight: '500',
+  },
+  addFirstNewsButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fff',
+    paddingVertical: 14,
+    paddingHorizontal: 24,
     borderRadius: 10,
-    marginBottom: 12,
+    marginTop: 20,
+    borderWidth: 2,
+    borderColor: '#e16e2b',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+  },
+  addFirstNewsText: {
+    color: '#e16e2b',
+    fontSize: 16,
+    fontWeight: '700',
+    marginLeft: 10,
+  },
+  addNewsButtonBottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#e16e2b',
+    paddingVertical: 14,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    marginTop: 15,
+    marginBottom: 10,
+    borderWidth: 0,
     elevation: 3,
-    shadowColor: '#dc3545',
+    shadowColor: '#e16e2b',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.3,
     shadowRadius: 4,
   },
-  testCrashButtonText: {
+  addNewsButtonBottomText: {
     color: '#fff',
     fontSize: 16,
     fontWeight: '700',
     marginLeft: 10,
   },
-  testCrashDescription: {
-    fontSize: 13,
-    color: '#856404',
-    textAlign: 'center',
-    fontStyle: 'italic',
-    lineHeight: 18,
-  },
-  // Add these styles to your existing styles object
-paginationDots: {
-  flexDirection: 'row',
-  justifyContent: 'center',
-  alignItems: 'center',
-  paddingVertical: 10,
-  gap: 8,
-},
-paginationDot: {
-  width: 8,
-  height: 8,
-  borderRadius: 4,
-  backgroundColor: '#d1d5db',
-},
-paginationDotActive: {
-  width: 24,
-  backgroundColor: '#e16e2b',
-},
-newsHeaderRow: {
-  flexDirection: 'row',
-  alignItems: 'flex-start',
-  marginBottom: 8,
-},
-translationLoadingBar: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  justifyContent: 'center',
-  backgroundColor: '#fff3cd',
-  paddingVertical: 8,
-  paddingHorizontal: 15,
-  gap: 10,
-},
-translationLoadingText: {
-  fontSize: 14,
-  color: '#856404',
-  fontWeight: '500',
-},
-debugSection: {
-    margin: 20,
-    padding: 15,
-    backgroundColor: '#fff3cd',
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#ffc107',
-    borderStyle: 'dashed',
-  },
-  debugTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#856404',
-    marginBottom: 10,
-  },
-  debugButton: {
+
+  // Disclaimer (bottom of Home screen)
+  disclaimerSection: {
+    marginHorizontal: 20,
+    marginTop: 10,
+    marginBottom: 90, // clear the floating chat/profiler buttons
+    padding: 14,
     backgroundColor: '#fff',
-    padding: 12,
-    borderRadius: 8,
-    marginVertical: 5,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#e16e2b',
+    borderColor: '#e0e0e0',
   },
-  debugButtonText: {
+  disclaimerTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#333',
+    marginBottom: 8,
+  },
+  disclaimerText: {
+    fontSize: 12,
+    color: '#666',
+    lineHeight: 18,
+    marginBottom: 6,
+  },
+  disclaimerLink: {
+    fontSize: 12,
     color: '#e16e2b',
     fontWeight: '600',
-    textAlign: 'center',
+    textDecorationLine: 'underline',
+    marginTop: 4,
   },
-  // ✅ NEW: Add News Button Styles
-newsSectionHeader: {
-  flexDirection: 'row',
-  justifyContent: 'space-between',
-  alignItems: 'center',
-  marginBottom: 15,
-  paddingRight: 0,
-},
-addNewsButton: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  backgroundColor: '#e16e2b',
-  paddingVertical: 10,
-  paddingHorizontal: 16,
-  borderRadius: 20,
-  elevation: 3,
-  shadowColor: '#e16e2b',
-  shadowOffset: { width: 0, height: 2 },
-  shadowOpacity: 0.3,
-  shadowRadius: 4,
-  marginLeft: 10,
-},
-addNewsButtonText: {
-  color: '#fff',
-  fontSize: 13,
-  fontWeight: '700',
-  marginLeft: 6,
-},
-// ✅ NEW: Add First News Button (in empty state)
-addFirstNewsButton: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  justifyContent: 'center',
-  backgroundColor: '#fff',
-  paddingVertical: 14,
-  paddingHorizontal: 24,
-  borderRadius: 10,
-  marginTop: 20,
-  borderWidth: 2,
-  borderColor: '#e16e2b',
-  elevation: 2,
-  shadowColor: '#000',
-  shadowOffset: { width: 0, height: 2 },
-  shadowOpacity: 0.1,
-  shadowRadius: 4,
-},
-addFirstNewsText: {
-  color: '#e16e2b',
-  fontSize: 16,
-  fontWeight: '700',
-  marginLeft: 10,
-},
-addNewsButtonBottom: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  justifyContent: 'center',
-  backgroundColor: '#e16e2b', // ✅ Changed from '#fff' to orange
-  paddingVertical: 14,
-  paddingHorizontal: 10,
-  borderRadius: 10,
-  marginTop: 15,
-  marginBottom: 10,
-  borderWidth: 0, // ✅ Removed border
-  elevation: 3, // ✅ Increased shadow
-  shadowColor: '#e16e2b',
-  shadowOffset: { width: 0, height: 2 },
-  shadowOpacity: 0.3,
-  shadowRadius: 4,
-},
-addNewsButtonBottomText: {
-  color: '#fff', // ✅ Changed from '#e16e2b' to white
-  fontSize: 16,
-  fontWeight: '700',
-  marginLeft: 10,
-},
 });
 
 export default HomeScreen;

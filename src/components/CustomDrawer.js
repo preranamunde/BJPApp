@@ -533,7 +533,7 @@ const CustomDrawer = ({ navigation, handleLogout, handleEditProfile, handleMyPro
   const handleReferUs = async () => {
     try {
       await Share.share({
-        message: 'Check out this amazing political app! Download it now: https://www.nutantek.com',
+        message: 'Check out this amazing political app! Download it now: https://play.google.com/store/apps/details?id=com.yourapp',
         title: 'Share App',
       });
     } catch (error) {
@@ -619,9 +619,18 @@ const CustomDrawer = ({ navigation, handleLogout, handleEditProfile, handleMyPro
           {renderProfileImage()}
           <View style={styles.userNameContainer}>
             <Text style={styles.userName}>{userName}</Text>
-            {isUserLoggedIn && userMobile && (
-              <Text style={styles.userMobile}>{userMobile}</Text>
-            )}
+            {/* ✅ Call icon before the mobile number */}
+            {isUserLoggedIn && !!userMobile ? (
+              <View style={styles.userMobileRow}>
+                <Icon
+                  name="call"
+                  size={15}
+                  color="#e16e2b"
+                  style={styles.userMobileIcon}
+                />
+                <Text style={styles.userMobile}>{userMobile}</Text>
+              </View>
+            ) : null}
           </View>
         </TouchableOpacity>
       </View>
@@ -709,12 +718,8 @@ const CustomDrawer = ({ navigation, handleLogout, handleEditProfile, handleMyPro
 
         <View style={styles.divider} />
 
-        
-
         {isUserLoggedIn && (
           <>
-            
-
             <TouchableOpacity
               style={styles.drawerItem}
               onPress={() => navigation.navigate('ChangePassword')}
@@ -774,25 +779,25 @@ const CustomDrawer = ({ navigation, handleLogout, handleEditProfile, handleMyPro
       <View style={styles.socialIconsContainer}>
         <TouchableOpacity
           style={styles.iconButton}
-          onPress={() => handleOpenURL('https://www.facebook.com/SinghRadhaMohan/')}
+          onPress={() => handleOpenURL('https://www.facebook.com/jaiswalsanjaybjp/')}
         >
           <FontAwesome name="facebook" size={24} color="#3b5998" />
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.iconButton}
-          onPress={() => handleOpenURL('https://twitter.com/RadhamohanBJP')}
+          onPress={() => handleOpenURL('https://x.com/sanjayjaiswalMP')}
         >
           <MaterialCommunityIcons name="alpha-x-circle" size={24} color="#000" />
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.iconButton}
-          onPress={() => handleOpenURL('https://www.instagram.com/radhamohanbjp/')}
+          onPress={() => handleOpenURL('https://www.instagram.com/drsanjayjaiswalbjp/')}
         >
           <FontAwesome name="instagram" size={24} color="#C13584" />
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.iconButton}
-          onPress={() => handleOpenURL('https://wa.me/917702000723')}
+          onPress={() => handleOpenURL('https://wa.me/917702000725')}
         >
           <FontAwesome name="whatsapp" size={24} color="#25D366" />
         </TouchableOpacity>
@@ -863,10 +868,19 @@ const styles = StyleSheet.create({
     color: '#333',
     marginBottom: 2,
   },
+  // ✅ Row: call icon + mobile number
+  userMobileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  userMobileIcon: {
+    marginRight: 6,
+  },
   userMobile: {
     fontSize: 14,
     color: '#666',
-    marginBottom: 4,
   },
   userStatus: {
     fontSize: 12,

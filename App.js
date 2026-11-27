@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
-import { Alert, Platform, PermissionsAndroid, AppState } from 'react-native';
+import { Platform, PermissionsAndroid, AppState } from 'react-native';
 import SplashScreen from 'react-native-splash-screen';
 import EncryptedStorage from 'react-native-encrypted-storage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -31,7 +31,7 @@ let userRole = 'user';
 let isAppBootstrapped = false;
 
 // ============================================================================
-// ✅ DISPLAY A LOCAL NOTIFICATION (foreground)
+// DISPLAY A LOCAL NOTIFICATION (foreground)
 // ============================================================================
 const displayForegroundNotification = async (remoteMessage) => {
   try {
@@ -63,9 +63,7 @@ const displayForegroundNotification = async (remoteMessage) => {
 };
 
 // ============================================================================
-// ✅ NOTIFICATION PERMISSION (Android 13+ / iOS)
-// Moved to MODULE scope (was previously trapped inside the App component)
-// so it can be called from updateUserLoginStatus() too, not just on mount.
+// NOTIFICATION PERMISSION (Android 13+ / iOS)
 // ============================================================================
 const requestNotificationPermission = async () => {
   const authStatus = await messaging().requestPermission();
@@ -85,7 +83,7 @@ const requestNotificationPermission = async () => {
 };
 
 // ============================================================================
-// ✅ FCM TOKEN SYNC — talks to POST {{base_url}}/api/notification/save-token
+// FCM TOKEN SYNC — talks to POST {{base_url}}/api/notification/save-token
 // ============================================================================
 const saveFcmTokenToServer = async (token, emailOverride = null) => {
   try {
@@ -144,30 +142,20 @@ const saveFcmTokenToServer = async (token, emailOverride = null) => {
 };
 
 // ============================================================================
-// ✅ CENTRAL FCM SYNC — the ONE function every trigger point should call.
-//
-// Key fix: it ALWAYS asks Firebase directly for the current token via
-// messaging().getToken() instead of trusting whatever is cached in
-// AsyncStorage under 'FCM_TOKEN'. There is no "already synced, skip it"
-// check anywhere — every call to this function results in a POST to
-// /api/notification/save-token, unconditionally.
+// CENTRAL FCM SYNC — the ONE function every trigger point should call.
+// Always asks Firebase directly for the current token and always POSTs.
 //
 // Call this from:
 //   1. App start          -> initializeFCM()
-//   2. Every foreground    -> AppState listener (covers app "launches" where
-//                             the process/JS context wasn't fully killed)
-//   3. Every login          -> updateUserLoginStatus()
+//   2. Every foreground    -> AppState listener
+//   3. Every login          -> updateUserLoginStatus() / LoginScreen
 //   4. Token rotation       -> messaging().onTokenRefresh()
 // ============================================================================
 export const syncFcmToken = async (reason = 'unknown', emailOverride = null) => {
   try {
     console.log(`📡 [FCM] syncFcmToken() triggered by: ${reason}`);
 
-    // Guard: the save-token endpoint requires a valid Authorization header.
-    // Calling it before anyone is logged in (e.g. app-start with no prior
-    // session) just produces a 401 and can incorrectly trigger a forced
-    // logout via the 401 -> refresh-fails -> triggerSessionExpiry chain.
-    // Skip silently in that case instead of spamming a doomed request.
+    // Guard: skip when nobody is logged in yet (avoids a doomed 401 request).
     if (reason === 'app-start' || reason === 'app-foregrounded') {
       const hasToken = await AsyncStorage.getItem('jwt_token');
       if (!hasToken) {
@@ -182,7 +170,6 @@ export const syncFcmToken = async (reason = 'unknown', emailOverride = null) => 
       return { success: false, message: 'Permission not granted' };
     }
 
-    // Always fetch fresh from Firebase — never trust a possibly-stale cache.
     const token = await messaging().getToken();
     if (!token) {
       console.warn(`⚠️ [FCM] (${reason}) messaging().getToken() returned empty — skipping sync`);
@@ -239,16 +226,12 @@ const App = () => {
       } catch (err) {
         console.log('Could not set user ID:', err);
       }
-
-      if (__DEV__) {
-        console.log('🎉 Crashlytics Ready - Test crash button available in HomeScreen');
-      }
     } catch (error) {
       console.error('❌ Crashlytics initialization error:', error);
     }
   };
 
-  // ✅ Handle notification tap - Navigate to Home
+  // Handle notification tap
   useEffect(() => {
     const unsubscribeFcm = messaging().onNotificationOpenedApp(remoteMessage => {
       console.log('📲 Notification opened app from background:', remoteMessage);
@@ -274,14 +257,7 @@ const App = () => {
     };
   }, []);
 
-  // ============================================================================
-  // ✅ NEW: re-sync the FCM token every time the app comes to the foreground,
-  // not just on the very first mount. This is what covers "every launch" in
-  // real-world Android/iOS behavior, where the OS often resumes an existing
-  // JS context instead of tearing it down and recreating it — so the old
-  // "only runs once in a useEffect on mount" logic silently stopped firing
-  // after the first cold start.
-  // ============================================================================
+  // Re-sync the FCM token every time the app comes to the foreground.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextAppState) => {
       if (nextAppState === 'active' && stage === 'app') {
@@ -293,8 +269,6 @@ const App = () => {
   }, [stage]);
 
   const validateBootstrapResponse = (data) => {
-    console.log('🔍 Validating API response structure...');
-
     if (!data) {
       console.log('❌ Response data is null or undefined');
       return { isValid: false, message: 'No data received from server' };
@@ -307,11 +281,9 @@ const App = () => {
 
     if (data.AppOwnerInfo) {
       console.log('✅ AppOwnerInfo found in response');
-      console.log('📋 AppOwnerInfo structure:', Object.keys(data.AppOwnerInfo));
       return { isValid: true, message: 'Valid response with AppOwnerInfo' };
     } else {
-      console.log('⚠️ AppOwnerInfo not found in response');
-      console.log('📋 Available keys in response:', Object.keys(data));
+      console.log('⚠️ AppOwnerInfo not found in response. Available keys:', Object.keys(data));
       return { isValid: false, message: 'AppOwnerInfo missing from response' };
     }
   };
@@ -363,13 +335,10 @@ const App = () => {
       }
 
       if (!extractedOwnerEmail) {
-        console.error('❌ No owner email found in AppOwnerInfo');
-        Alert.alert(
-          '⚠️ Debug: No Owner Email Found',
-          `AppOwnerInfo received but no email field found.\n\n` +
-          `Available fields: ${appOwnerInfo ? Object.keys(appOwnerInfo).join(', ') : 'None'}\n\n` +
-          `Please check your API response structure.`,
-          [{ text: 'Continue' }]
+        // Logged only - no dialog
+        console.error(
+          '❌ No owner email found in AppOwnerInfo. Available fields:',
+          appOwnerInfo ? Object.keys(appOwnerInfo).join(', ') : 'None'
         );
       }
 
@@ -480,6 +449,8 @@ const App = () => {
     }
   };
 
+  // Calls the bootstrap API. Never shows a dialog — results are only logged,
+  // and the caller (bootstrapFlow) moves on to the app in every case.
   const callBootstrapAPI = async (appKey) => {
     console.log('📡 Starting bootstrap API call...');
 
@@ -525,33 +496,10 @@ const App = () => {
 
       if (validation.isValid) {
         const globalSetup = await setupGlobalVariablesFromBootstrap(response.data.AppOwnerInfo);
-
-        Alert.alert(
-          '🎉 Bootstrap Success!',
-          `✅ App initialized successfully!\n\n` +
-          `Status: ${response.status}\n` +
-          `Base URL: ${baseUrl}\n\n` +
-          `🏛️ APP OWNER INFO:\n` +
-          `Owner Email: ${globalSetup.owner_emailid || 'Not found'}\n` +
-          `Owner Mobile: ${globalSetup.owner_mobile || 'Not found'}\n\n` +
-          `👤 CURRENT USER STATUS:\n${globalSetup.userRole === 'admin' ? '👑 ADMIN' : '👤 USER'}`,
-          [{ text: 'Continue', onPress: () => setStage('app') }]
-        );
-
+        console.log('🎉 Bootstrap success:', globalSetup);
         return { success: true, data: response.data, globalSetup };
       } else {
-        Alert.alert(
-          '⚠️ Bootstrap Warning',
-          `API call succeeded but response structure is unexpected:\n\n${validation.message}\n\nStatus: ${response.status}\n\nThe app will continue but some features may not work correctly.`,
-          [
-            {
-              text: 'View Response',
-              onPress: () => console.log('Full Response:', JSON.stringify(response.data, null, 2))
-            },
-            { text: 'Continue Anyway', onPress: () => setStage('app') }
-          ]
-        );
-
+        console.warn('⚠️ Bootstrap response structure unexpected:', validation.message);
         return { success: false, error: validation.message, data: response.data };
       }
 
@@ -559,116 +507,14 @@ const App = () => {
       console.error('❌ Bootstrap API Error:', error.message);
 
       if (error.response) {
-        Alert.alert(
-          '❌ Bootstrap Failed',
-          `Server returned an error:\n\nStatus: ${error.response.status}\nMessage: ${error.response.data?.message || 'Unknown error'}\n\nWould you like to configure a different server?`,
-          [
-            { text: 'Configure Server', onPress: () => showServerConfigDialog() },
-            { text: 'Continue Anyway', onPress: () => setStage('app') }
-          ]
+        console.error(
+          `❌ Bootstrap server error - Status: ${error.response.status}, Message: ${error.response.data?.message || 'Unknown error'}`
         );
       } else if (error.request) {
-        const baseUrl = await ConfigService.getBaseUrl();
-
-        Alert.alert(
-          '❌ Network Error',
-          `Could not reach the server at:\n${baseUrl}\n\nPlease check:\n• Your internet connection\n• Server URL is correct\n• Server is running\n\nWould you like to configure a different server?`,
-          [
-            { text: 'Configure Server', onPress: () => showServerConfigDialog() },
-            { text: 'Continue Anyway', onPress: () => setStage('app') }
-          ]
-        );
-      } else {
-        Alert.alert(
-          '❌ Bootstrap Error',
-          `An error occurred during bootstrap:\n${error.message}`,
-          [{ text: 'Continue', onPress: () => setStage('app') }]
-        );
+        console.error('❌ Bootstrap network error - could not reach server');
       }
 
       return { success: false, error: error.message };
-    }
-  };
-
-  const showServerConfigDialog = async () => {
-    try {
-      const currentBaseUrl = await ConfigService.getBaseUrl();
-
-      Alert.prompt(
-        '🔧 Configure Server URL',
-        'Enter the base URL of your server (e.g., https://your-server.com or http://192.168.1.100:5000):',
-        [
-          { text: 'Cancel', style: 'cancel', onPress: () => setStage('app') },
-          {
-            text: 'Save & Retry',
-            onPress: async (url) => {
-              if (url) {
-                const result = await ConfigService.updateBaseUrl(url.trim());
-
-                if (result.success) {
-                  Alert.alert(
-                    '✅ Server Updated',
-                    `Server URL updated to: ${url}\n\nRetrying bootstrap...`,
-                    [{ text: 'OK', onPress: () => bootstrapFlow() }]
-                  );
-                } else {
-                  Alert.alert(
-                    '❌ Invalid Server URL',
-                    result.message,
-                    [
-                      { text: 'Try Again', onPress: () => showServerConfigDialog() },
-                      { text: 'Continue', onPress: () => setStage('app') }
-                    ]
-                  );
-                }
-              } else {
-                setStage('app');
-              }
-            }
-          }
-        ],
-        'plain-text',
-        currentBaseUrl
-      );
-    } catch (error) {
-      console.error('❌ Error getting current base URL:', error);
-
-      Alert.prompt(
-        '🔧 Configure Server URL',
-        'Enter the base URL of your server (e.g., https://your-server.com or http://192.168.1.100:5000):',
-        [
-          { text: 'Cancel', style: 'cancel', onPress: () => setStage('app') },
-          {
-            text: 'Save & Retry',
-            onPress: async (url) => {
-              if (url) {
-                const result = await ConfigService.updateBaseUrl(url.trim());
-
-                if (result.success) {
-                  Alert.alert(
-                    '✅ Server Updated',
-                    `Server URL updated to: ${url}\n\nRetrying bootstrap...`,
-                    [{ text: 'OK', onPress: () => bootstrapFlow() }]
-                  );
-                } else {
-                  Alert.alert(
-                    '❌ Invalid Server URL',
-                    result.message,
-                    [
-                      { text: 'Try Again', onPress: () => showServerConfigDialog() },
-                      { text: 'Continue', onPress: () => setStage('app') }
-                    ]
-                  );
-                }
-              } else {
-                setStage('app');
-              }
-            }
-          }
-        ],
-        'plain-text',
-        ''
-      );
     }
   };
 
@@ -710,45 +556,30 @@ const App = () => {
 
           const apiResult = await callBootstrapAPI(appKey);
 
-          if (apiResult.success) {
-            setIsBootstrapped(true);
-          } else {
-            setIsBootstrapped(true);
+          if (!apiResult.success) {
             userRole = 'user';
             await EncryptedStorage.setItem('USER_ROLE', 'user');
             global.userRole = 'user';
           }
 
+          setIsBootstrapped(true);
+
         } catch (storageError) {
           console.error('❌ Failed to store app key:', storageError.message);
-          Alert.alert(
-            '❌ Storage Error',
-            `Failed to store app key:\n${storageError.message}`,
-            [{ text: 'Continue', onPress: () => setStage('app') }]
-          );
           setIsBootstrapped(true);
         }
       } else {
         console.error('❌ App key generation failed - received:', typeof appKey, appKey);
-        Alert.alert(
-          '❌ Key Generation Failed',
-          'App key generation failed. Please check console for details.',
-          [{ text: 'Continue', onPress: () => setStage('app') }]
-        );
         setIsBootstrapped(true);
       }
 
     } catch (err) {
       console.error('❌ Bootstrap flow failed:', err.message);
-
-      Alert.alert(
-        '❌ Bootstrap Error',
-        `Bootstrap failed:\n${err.message}`,
-        [{ text: 'Continue', onPress: () => setStage('app') }]
-      );
-
       setIsBootstrapped(true);
     }
+
+    // Always continue into the app (no dialogs)
+    setStage('app');
   };
 
   useEffect(() => {
@@ -759,26 +590,22 @@ const App = () => {
   }, [stage]);
 
   // ============================================================================
-  // ✅ FCM INITIALIZATION — App-start sync (now via the central syncFcmToken)
-  // + foreground display + refresh listener
+  // FCM INITIALIZATION — App-start sync + foreground display + refresh listener
   // ============================================================================
   const initializeFCM = async () => {
     try {
       console.log('🔔 [FCM] Initializing...');
 
-      // 1️⃣ APP START: always fetch fresh + always POST. No permission/token
-      // duplication here anymore — syncFcmToken() does both.
+      // 1. APP START: always fetch fresh + always POST.
       await syncFcmToken('app-start');
 
-      // 2️⃣ FOREGROUND MESSAGES: FCM does NOT auto-display a notification
-      // while the app is open — show it manually.
+      // 2. FOREGROUND MESSAGES: show them manually while the app is open.
       messaging().onMessage(async remoteMessage => {
         console.log('📩 [FCM] Foreground message received:', remoteMessage);
         await displayForegroundNotification(remoteMessage);
       });
 
-      // 3️⃣ TOKEN REFRESH: Firebase can rotate the token at any time — push
-      // the new token to the backend the moment that happens.
+      // 3. TOKEN REFRESH: push the new token to the backend when Firebase rotates it.
       messaging().onTokenRefresh(async (newToken) => {
         console.log('🔄 [FCM] Token refreshed by Firebase:', newToken);
         await AsyncStorage.setItem('FCM_TOKEN', newToken);
@@ -805,8 +632,8 @@ const App = () => {
     return (
       <TranslationProvider>
         <NavigationContainer>
-        <AppNavigator />
-      </NavigationContainer>
+          <AppNavigator />
+        </NavigationContainer>
       </TranslationProvider>
     );
   }
@@ -815,10 +642,7 @@ const App = () => {
 };
 
 // ============================================================================
-// ✅ LOGIN: re-sync the FCM token, tagged to whichever user just logged in.
-// Now routes through the central syncFcmToken() so it always fetches a FRESH
-// token from Firebase and always POSTs — it no longer depends on whatever
-// happens to already be sitting in AsyncStorage's 'FCM_TOKEN' key.
+// LOGIN: re-sync the FCM token, tagged to whichever user just logged in.
 // ============================================================================
 export const updateUserLoginStatus = async (email, accessToken, userData = null) => {
   try {
@@ -854,7 +678,7 @@ export const updateUserLoginStatus = async (email, accessToken, userData = null)
 
     console.log('✅ === LOGIN STATUS UPDATE COMPLETE ===', { processedEmail, userRole });
 
-    // ✅ Every login unconditionally re-POSTs the token for this user.
+    // Every login unconditionally re-POSTs the token for this user.
     try {
       console.log('📡 [FCM] Re-syncing token for newly logged-in user:', processedEmail);
       await syncFcmToken('user-login', processedEmail);

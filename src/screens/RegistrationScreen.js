@@ -248,16 +248,24 @@ const RegistrationScreen = ({ navigation, route }) => {
       Alert.alert('Error', 'Something went wrong. Please try again.');
     }
   };
-
+const getLeaderMobileForApi = async (caller) => {
+  const owner = await EncryptedStorage.getItem('OWNER_MOBILE');
+  const infoStr = await EncryptedStorage.getItem('AppOwnerInfo');
+  const info = infoStr ? JSON.parse(infoStr) : {};
+  const mobile = String(
+    owner || info.mobile_no || info.regdMobileNo || info.mobile_number || ''
+  ).trim();
+  console.log(`>>> [${caller}] SENDING leader_regd_mobile_no =`, mobile);
+  return mobile;
+};
   // UPDATED EMAIL VERIFICATION USING APISERVICE
-  const handleEmailVerification = async () => {
-  if (isEditMode) return; // Disabled in edit mode
+ const handleEmailVerification = async () => {
+  if (isEditMode) return;
 
   if (!formData.email || !validateEmail(formData.email)) {
     Alert.alert('Error', 'Please enter a valid email address');
     return;
   }
-
   if (!apiEndpoints) {
     Alert.alert('Error', 'API configuration not loaded');
     return;
@@ -266,60 +274,37 @@ const RegistrationScreen = ({ navigation, route }) => {
   setEmailVerificationState('loading');
 
   try {
-    // ✅ GET LEADER MOBILE NUMBER from storage
-    const getMobileNumberFromStorage = async () => {
-      try {
-        const appOwnerInfoStr = await EncryptedStorage.getItem('AppOwnerInfo');
-        if (appOwnerInfoStr) {
-          const appOwnerInfo = JSON.parse(appOwnerInfoStr);
-          const memberIdentifier = appOwnerInfo.mobile_no || 
-                                  appOwnerInfo.regdMobileNo || 
-                                  appOwnerInfo.mobile_number || 
-                                  '7702000725';
-          return memberIdentifier;
-        }
-        
-        const storedMemberId = await EncryptedStorage.getItem('MOBILE_NUMBER') || 
-                              await EncryptedStorage.getItem('OWNER_MOBILE') ||
-                              '7702000725';
-        return storedMemberId;
-      } catch (error) {
-        console.error('Error retrieving mobile number:', error);
-        return '7702000725';
-      }
-    };
+    // ✅ lookup replaced: the whole DEBUG block is now just this
+    const leaderMobileNo = await getLeaderMobileForApi('verifyEmail');
 
-    const leaderMobileNo = await getMobileNumberFromStorage();
-    console.log('📱 Leader Mobile No for registration email verification:', leaderMobileNo);
+    if (!leaderMobileNo) {
+      setEmailVerificationState('input');
+      Alert.alert('Error', 'Leader mobile number not found. Please restart the app.');
+      return;
+    }
 
-    // ✅ PREPARE REQUEST BODY
     const requestBody = {
       leader_regd_mobile_no: leaderMobileNo,
-      user_email_id: formData.email.trim().toLowerCase(), // ✅ CHANGED: email -> user_email_id
+      user_email_id: formData.email.trim().toLowerCase(),
     };
 
-    console.log('📡 Registration Email Verification Request:', requestBody);
+    console.log('🌐 URL:', apiEndpoints.auth.verifyEmail);
+    console.log('📡 verifyEmail body:', JSON.stringify(requestBody));
 
-    // ✅ Use authPost instead of post
-    const result = await ApiService.authPost(
-      apiEndpoints.auth.verifyEmail, 
-      requestBody
-    );
+    const result = await ApiService.publicPost(apiEndpoints.auth.verifyEmail, requestBody);
 
-    console.log('✅ Registration Email Verification Response:', result);
+    console.log('✅ verifyEmail response:', JSON.stringify(result));
 
     if (result.success) {
       setEmailVerificationState('verify');
-      // Removed: Alert for "You can now send OTP"
-      // Instead, enable OTP input/button in UI
     } else {
       setEmailVerificationState('input');
-      Alert.alert('Error', result.message || 'Failed to verify email. Please try again.');
+      Alert.alert('Error', result.message || 'Failed to verify email.');
     }
   } catch (error) {
-    console.error('❌ Registration Email Verification Error:', error);
+    console.error('❌ Email verification error:', error);
     setEmailVerificationState('input');
-    Alert.alert('Error', 'Failed to verify email. Please try again.');
+    Alert.alert('Error', error.message || 'Failed to verify email.');
   }
 };
 
@@ -329,9 +314,8 @@ const RegistrationScreen = ({ navigation, route }) => {
   };
 
   // UPDATED SEND EMAIL OTP USING APISERVICE
- const sendEmailOTP = async () => {
-  if (isEditMode) return; // Disabled in edit mode
-
+const sendEmailOTP = async () => {
+  if (isEditMode) return;
   if (!apiEndpoints) {
     Alert.alert('Error', 'API configuration not loaded');
     return;
@@ -340,49 +324,23 @@ const RegistrationScreen = ({ navigation, route }) => {
   try {
     setEmailVerificationState('loading');
 
-    // ✅ GET LEADER MOBILE NUMBER from storage
-    const getMobileNumberFromStorage = async () => {
-      try {
-        const appOwnerInfoStr = await EncryptedStorage.getItem('AppOwnerInfo');
-        if (appOwnerInfoStr) {
-          const appOwnerInfo = JSON.parse(appOwnerInfoStr);
-          const memberIdentifier = appOwnerInfo.mobile_no || 
-                                  appOwnerInfo.regdMobileNo || 
-                                  appOwnerInfo.mobile_number || 
-                                  '7702000725';
-          return memberIdentifier;
-        }
-        
-        const storedMemberId = await EncryptedStorage.getItem('MOBILE_NUMBER') || 
-                              await EncryptedStorage.getItem('OWNER_MOBILE') ||
-                              '7702000725';
-        return storedMemberId;
-      } catch (error) {
-        console.error('Error retrieving mobile number:', error);
-        return '7702000725';
-      }
-    };
+    const leaderMobileNo = await getLeaderMobileForApi('sendOTP');
+    if (!leaderMobileNo) {
+      setEmailVerificationState('verify');
+      Alert.alert('Error', 'Leader mobile number not found. Please restart the app.');
+      return;
+    }
 
-    const leaderMobileNo = await getMobileNumberFromStorage();
-    console.log('📱 Leader Mobile No for registration OTP:', leaderMobileNo);
-
-    // ✅ PREPARE REQUEST BODY
     const requestBody = {
       leader_regd_mobile_no: leaderMobileNo,
-      user_email_id: formData.email.trim().toLowerCase(), // ✅ CHANGED: email -> user_email_id
+      user_email_id: formData.email.trim().toLowerCase(),
     };
+    console.log('📡 sendotp body:', JSON.stringify(requestBody));
 
-    console.log('📡 Registration Send OTP Request:', requestBody);
+    const result = await ApiService.publicPost(apiEndpoints.auth.sendOTP, requestBody);
+    console.log('✅ sendotp response:', JSON.stringify(result));
 
-    // ✅ Use authPost instead of post
-    const result = await ApiService.authPost(
-      apiEndpoints.auth.sendOTP, 
-      requestBody
-    );
-
-    console.log('✅ OTP Send API response:', result);
-
-    if (result.success && (result.data?.message === 'OTP sent to email successfully' || result.message === 'OTP sent to email successfully')) {
+    if (result.success) {
       setVerificationToken('dummy-token');
       setEmailVerificationState('otp');
       setOtpTimer(300);
@@ -393,19 +351,17 @@ const RegistrationScreen = ({ navigation, route }) => {
   } catch (error) {
     console.error('❌ OTP send error:', error);
     setEmailVerificationState('verify');
-    Alert.alert('Error', 'Failed to send OTP. Please try again.');
+    Alert.alert('Error', error.message || 'Failed to send OTP. Please try again.');
   }
 };
-
   // UPDATED VERIFY EMAIL OTP USING APISERVICE
   const verifyEmailOTP = async () => {
-  if (isEditMode) return; // Disabled in edit mode
+  if (isEditMode) return;
 
   if (!emailOtp || emailOtp.length !== 6) {
     Alert.alert('Error', 'Please enter the 6-digit OTP');
     return;
   }
-
   if (!apiEndpoints) {
     Alert.alert('Error', 'API configuration not loaded');
     return;
@@ -414,50 +370,24 @@ const RegistrationScreen = ({ navigation, route }) => {
   try {
     setEmailVerificationState('loading');
 
-    // ✅ GET LEADER MOBILE NUMBER from storage
-    const getMobileNumberFromStorage = async () => {
-      try {
-        const appOwnerInfoStr = await EncryptedStorage.getItem('AppOwnerInfo');
-        if (appOwnerInfoStr) {
-          const appOwnerInfo = JSON.parse(appOwnerInfoStr);
-          const memberIdentifier = appOwnerInfo.mobile_no || 
-                                  appOwnerInfo.regdMobileNo || 
-                                  appOwnerInfo.mobile_number || 
-                                  '7702000725';
-          return memberIdentifier;
-        }
-        
-        const storedMemberId = await EncryptedStorage.getItem('MOBILE_NUMBER') || 
-                              await EncryptedStorage.getItem('OWNER_MOBILE') ||
-                              '7702000725';
-        return storedMemberId;
-      } catch (error) {
-        console.error('Error retrieving mobile number:', error);
-        return '7702000725';
-      }
-    };
+    const leaderMobileNo = await getLeaderMobileForApi('verifyOTP');
+    if (!leaderMobileNo) {
+      setEmailVerificationState('otp');
+      Alert.alert('Error', 'Leader mobile number not found. Please restart the app.');
+      return;
+    }
 
-    const leaderMobileNo = await getMobileNumberFromStorage();
-    console.log('📱 Leader Mobile No for registration OTP verification:', leaderMobileNo);
-
-    // ✅ PREPARE REQUEST BODY (removed verificationToken)
     const requestBody = {
       leader_regd_mobile_no: leaderMobileNo,
-      user_email_id: formData.email.trim().toLowerCase(), // ✅ CHANGED: email -> user_email_id
+      user_email_id: formData.email.trim().toLowerCase(),
       otp: emailOtp,
     };
+    console.log('📡 verifyOTP body:', JSON.stringify(requestBody));
 
-    console.log('📡 Registration Verify OTP Request:', requestBody);
+    const result = await ApiService.publicPost(apiEndpoints.auth.verifyEmailOTP, requestBody);
+    console.log('✅ verifyOTP response:', JSON.stringify(result));
 
-    // ✅ Use authPost instead of post
-    const result = await ApiService.authPost(
-      apiEndpoints.auth.verifyEmailOTP, 
-      requestBody
-    );
-
-    console.log('✅ Verification response:', result);
-
-    if (result.success && (result.data?.message === 'Email verified and greeted!' || result.message === 'Email verified and greeted!')) {
+    if (result.success) {
       setIsEmailVerified(true);
       setEmailVerificationState('verified');
       Alert.alert('Success', 'Email verified successfully!');
@@ -470,7 +400,7 @@ const RegistrationScreen = ({ navigation, route }) => {
   } catch (error) {
     console.error('❌ Verification error:', error);
     setEmailVerificationState('otp');
-    Alert.alert('Error', 'Failed to verify OTP. Please try again.');
+    Alert.alert('Error', error.message || 'Failed to verify OTP. Please try again.');
   }
 };
 
@@ -950,39 +880,17 @@ const handleRegistration = async () => {
   }
 
   try {
-    // ✅ GET LEADER MOBILE NUMBER from storage
-    const getMobileNumberFromStorage = async () => {
-      try {
-        const appOwnerInfoStr = await EncryptedStorage.getItem('AppOwnerInfo');
-        if (appOwnerInfoStr) {
-          const appOwnerInfo = JSON.parse(appOwnerInfoStr);
-          const memberIdentifier = appOwnerInfo.mobile_no || 
-                                  appOwnerInfo.regdMobileNo || 
-                                  appOwnerInfo.mobile_number || 
-                                  '7702000725';
-          return memberIdentifier;
-        }
-        
-        const storedMemberId = await EncryptedStorage.getItem('MOBILE_NUMBER') || 
-                              await EncryptedStorage.getItem('OWNER_MOBILE') ||
-                              '7702000725';
-        return storedMemberId;
-      } catch (error) {
-        console.error('Error retrieving mobile number:', error);
-        return '7702000725';
-      }
-    };
-
-    const leaderMobileNo = await getMobileNumberFromStorage();
-    console.log('📱 Leader Mobile No for registration:', leaderMobileNo);
+    const leaderMobileNo = await getLeaderMobileForApi('registration');
+    if (!leaderMobileNo) {
+      Alert.alert('Error', 'Leader mobile number not found. Please restart the app.');
+      return;
+    }
 
     const formDataToSend = new FormData();
 
-    // ✅ ADD THESE TWO REQUIRED FIELDS FIRST
     formDataToSend.append('leader_regd_mobile_no', leaderMobileNo);
-    formDataToSend.append('user_email_id', formData.email.trim().toLowerCase()); // ✅ CHANGED: email -> user_email_id
+    formDataToSend.append('user_email_id', formData.email.trim().toLowerCase());
 
-    // ✅ REST OF THE FIELDS
     formDataToSend.append('name', formData.name);
     formDataToSend.append('mobile', formData.mobile);
     formDataToSend.append('password', formData.password);
@@ -995,7 +903,6 @@ const handleRegistration = async () => {
     formDataToSend.append('instagram', formData.instagram || '');
     formDataToSend.append('twitter', formData.twitter || '');
 
-    // ✅ PROFILE IMAGE
     if (formData.profile_image) {
       formDataToSend.append('profile_image', {
         uri: formData.profile_image.uri,
@@ -1011,15 +918,14 @@ const handleRegistration = async () => {
     console.log('  - mobile:', formData.mobile);
     console.log('  - Has profile_image:', !!formData.profile_image);
 
-    // ✅ USE authPost (not post) for authenticated request
-    const result = await ApiService.authPost(
-      apiEndpoints.auth.register, 
-      formDataToSend, 
-      {}, 
-      true // isFormData = true
+    const result = await ApiService.publicPost(
+      apiEndpoints.auth.register,
+      formDataToSend,
+      {},
+      true // isFormData
     );
 
-    console.log('✅ Registration Response:', result);
+    console.log('✅ Registration Response:', JSON.stringify(result));
 
     if (result.success) {
       Alert.alert(
@@ -1028,11 +934,12 @@ const handleRegistration = async () => {
         [
           {
             text: 'Continue to Login',
-            onPress: () => navigation.navigate('Login', {
-              message: 'Registration completed successfully! Please login to continue.',
-              registrationSuccess: true
-            })
-          }
+            onPress: () =>
+              navigation.navigate('Login', {
+                message: 'Registration completed successfully! Please login to continue.',
+                registrationSuccess: true,
+              }),
+          },
         ]
       );
     } else {
@@ -1041,20 +948,18 @@ const handleRegistration = async () => {
   } catch (error) {
     console.error('❌ Registration Error:', error);
     console.error('Error message:', error.message);
-    
-    // ✅ GET THE ERROR MESSAGE
+
     const errorMessage = error.message || 'Something went wrong during registration';
-    
-    // ✅ CHECK FOR EXACT MESSAGE OR SIMILAR VARIATIONS
-    const isEmailAlreadyRegistered = 
+
+    const isEmailAlreadyRegistered =
       errorMessage.includes('Email Id already registered') ||
       errorMessage.includes('email already registered') ||
       errorMessage.includes('Email already exists') ||
       errorMessage.includes('already registered');
-    
+
     if (isEmailAlreadyRegistered) {
       console.log('✅ Email already registered detected!');
-      
+
       Alert.alert(
         'Already Registered',
         'This email is already registered. Please proceed to Login.',
@@ -1063,18 +968,16 @@ const handleRegistration = async () => {
             text: 'Go to Login',
             onPress: () => {
               console.log('🚀 Navigating to Login with email:', formData.email);
-              
               navigation.navigate('Login', {
                 email: formData.email,
-                message: 'This email is already registered. Please login with your credentials.'
+                message: 'This email is already registered. Please login with your credentials.',
               });
-            }
-          }
+            },
+          },
         ],
         { cancelable: false }
       );
     } else {
-      // ✅ SHOW GENERIC ERROR FOR OTHER CASES
       Alert.alert('Error', errorMessage);
     }
   }

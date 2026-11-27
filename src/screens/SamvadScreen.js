@@ -20,6 +20,8 @@ import styles from '../styles/Samvadstyles';
 import DeviceService from '../services/DeviceService';
 import { useTranslation } from '../context/TranslationContext';
 import TranslatableText from '../components/TranslatableText';
+import DateTimePicker from '@react-native-community/datetimepicker'; 
+import Icon from 'react-native-vector-icons/MaterialIcons';
 
 const { width } = Dimensions.get('window');
 
@@ -43,7 +45,25 @@ const fontSize = 16;
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [submittedData, setSubmittedData] = useState([]);
   const [userRole, setUserRole] = useState('user');
+const [showDatePicker, setShowDatePicker] = useState(false);
+const [submitAttempted, setSubmitAttempted] = useState(false);
 
+const isValidMobile = (m) => /^[6-9]\d{9}$/.test(m || '');
+
+const formatPickedDate = (d) => {
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  return `${dd}/${mm}/${d.getFullYear()}`;
+};
+
+const onDateChange = (event, selectedDate) => {
+  setShowDatePicker(Platform.OS === 'ios');
+  if (event?.type === 'dismissed') {
+    setShowDatePicker(false);
+    return;
+  }
+  if (selectedDate) handleChange('requestedDate', formatPickedDate(selectedDate));
+};
   // Add admin status filter states
 const [selectedStatus, setSelectedStatus] = useState('Open');
 const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
@@ -53,39 +73,21 @@ const [appointments, setAppointments] = useState([]);
 // ---- STATUS HELPERS ----
 // Appointments: Open, In Progress, Rejected, Resolved, Cancelled
 // Grievance/Appeal/Complaint: Open, In-Progress, Rejected, Resolved, Closed
-const getStatusOptions = () => {
-  if (activeMainTab === 'APPOINTMENT') {
-    return [
-      { label: 'Open', value: 'Open' },
-      { label: 'In Progress', value: 'In Progress' },
-      { label: 'Resolved', value: 'Resolved' },
-      { label: 'Rejected', value: 'Rejected' },
-      { label: 'Cancelled', value: 'Cancelled' },
-    ];
-  }
-  return [
-    { label: 'Open', value: 'Open' },
-    { label: 'In Progress', value: 'In Progress' },
-    { label: 'Resolved', value: 'Resolved' },
-    { label: 'Rejected', value: 'Rejected' },
-    { label: 'Closed', value: 'Closed' },
-  ];
-};
+// Allowed statuses (same for Appointments, Appeals, Grievances, Complaints):
+// Open, In Progress, Resolved, Rejected, Cancelled
+// ---- STATUS HELPERS ----
+// Allowed statuses (same for Appointments, Appeals, Grievances, Complaints):
+// Open, In Progress, Resolved, Rejected, Cancelled
+const getStatusOptions = () => [
+  { label: 'Open', value: 'Open' },
+  { label: 'In Progress', value: 'In Progress' },
+  { label: 'Resolved', value: 'Resolved' },
+  { label: 'Rejected', value: 'Rejected' },
+  { label: 'Cancelled', value: 'Cancelled' },
+];
 
-// ⚠️ Set to false if your backend expects "In Progress" (with space) for grievances too
-const GRIEVANCE_USES_HYPHEN_IN_PROGRESS = true;
-
-// Converts the UI label to the value the backend expects
-const toApiStatus = (status) => {
-  if (
-    activeMainTab !== 'APPOINTMENT' &&
-    GRIEVANCE_USES_HYPHEN_IN_PROGRESS &&
-    status === 'In Progress'
-  ) {
-    return 'In-Progress';
-  }
-  return status;
-};
+// Backend expects the exact same label (with a space), so no conversion is needed
+const toApiStatus = (status) => status;
 
 // "In-Progress", "in progress", "IN_PROGRESS" all become "inprogress"
 const normalizeStatus = (s) =>
@@ -232,32 +234,16 @@ const normalizeRequestType = (type) => {
 // Enhanced getUserInfo with extensive debugging
 const getUserInfo = async () => {
   try {
-    console.log('=== ENHANCED USER INFO DEBUGGING ===');
-
-    // Get LEADER mobile number
     let leaderMobile = '';
     try {
       leaderMobile = (await EncryptedStorage.getItem('OWNER_MOBILE')) || '';
-      
+
       if (!leaderMobile) {
         const appOwnerInfo = await EncryptedStorage.getItem('AppOwnerInfo');
         if (appOwnerInfo) {
           const ownerInfo = JSON.parse(appOwnerInfo);
           leaderMobile = (
-            ownerInfo.client_mobile ||
-            ownerInfo.mobile ||
-            ownerInfo.regd_mobile_no ||
             ownerInfo.mobile_no ||
-            ''
-          ).toString();
-        }
-      }
-
-      if (!leaderMobile) {
-        const legacyAppOwnerInfo = await AsyncStorage.getItem('appOwnerInfo');
-        if (legacyAppOwnerInfo) {
-          const ownerInfo = JSON.parse(legacyAppOwnerInfo);
-          leaderMobile = (
             ownerInfo.client_mobile ||
             ownerInfo.mobile ||
             ownerInfo.regd_mobile_no ||
@@ -271,52 +257,42 @@ const getUserInfo = async () => {
       console.warn('Error retrieving leader mobile:', error.message);
     }
 
-    // Get USER email with comprehensive checking
     let userEmail = '';
-    
     const emailSources = [
-      { key: 'userEmail', storage: AsyncStorage, label: 'AsyncStorage.userEmail' },
-      { key: 'user_email_id', storage: AsyncStorage, label: 'AsyncStorage.user_email_id' },
-      { key: 'email', storage: AsyncStorage, label: 'AsyncStorage.email' },
-      { key: 'LOGGED_IN_EMAIL', storage: EncryptedStorage, label: 'EncryptedStorage.LOGGED_IN_EMAIL' },
-      { key: 'USER_EMAIL', storage: EncryptedStorage, label: 'EncryptedStorage.USER_EMAIL' }
+      { key: 'userEmail', storage: AsyncStorage },
+      { key: 'user_email_id', storage: AsyncStorage },
+      { key: 'email', storage: AsyncStorage },
+      { key: 'LOGGED_IN_EMAIL', storage: EncryptedStorage },
+      { key: 'USER_EMAIL', storage: EncryptedStorage },
     ];
-    
+
     for (const source of emailSources) {
       try {
         const email = await source.storage.getItem(source.key);
-        console.log(`${source.label}:`, email);
-        
         if (email && validateEmail(email)) {
           userEmail = email.trim().toLowerCase();
-          console.log(`Found valid email in ${source.label}: ${userEmail}`);
           break;
         }
       } catch (error) {
-        console.warn(`Error checking ${source.label}:`, error.message);
+        console.warn(`Error checking ${source.key}:`, error.message);
       }
     }
-    
-    // Check login response if still no email
+
     if (!userEmail) {
       try {
         const loginResponseStr = await AsyncStorage.getItem('loginResponse');
         if (loginResponseStr) {
           const loginResponse = JSON.parse(loginResponseStr);
-          
           const possibleEmails = [
             loginResponse.user?.email,
             loginResponse.email,
             loginResponse.user_email,
             loginResponse.user?.user_email,
-            loginResponse.user?.email_id
+            loginResponse.user?.email_id,
           ];
-          
-          const validEmail = possibleEmails.find(email => validateEmail(email));
-          
+          const validEmail = possibleEmails.find(e => validateEmail(e));
           if (validEmail) {
             userEmail = validEmail.trim().toLowerCase();
-            console.log('Found valid email from login response:', userEmail);
             await AsyncStorage.setItem('userEmail', userEmail);
           }
         }
@@ -325,24 +301,8 @@ const getUserInfo = async () => {
       }
     }
 
-    const userInfoData = {
-      leaderMobile: leaderMobile || '',
-      userEmail: userEmail || '',
-    };
-
-    console.log('=== FINAL USER INFO RESULT ===');
-    console.log('Leader Mobile:', userInfoData.leaderMobile);
-    console.log('User Email:', userInfoData.userEmail);
-    console.log('Email Valid:', validateEmail(userInfoData.userEmail));
-    console.log('Leader Mobile Valid:', userInfoData.leaderMobile.length >= 10);
-
-    if (!userInfoData.leaderMobile) {
-      console.error('CRITICAL: No leader mobile found');
-    }
-    
-    if (!userInfoData.userEmail) {
-      console.error('CRITICAL: No user email found');
-    }
+    const userInfoData = { leaderMobile: leaderMobile || '', userEmail: userEmail || '' };
+    console.log('Leader Mobile:', userInfoData.leaderMobile, '| User Email:', userInfoData.userEmail);
 
     setUserInfo(userInfoData);
     return userInfoData;
@@ -635,6 +595,9 @@ const handleSubTabClick = (subTab) => {
 
   const handleChange = (field, value) => {
     if (!activeMainTab) return;
+    if (field === 'mobile') {
+  value = value.replace(/[^0-9]/g, '');
+}
     
     // FIXED: Reset pincode verification for current tab only when pincode changes
     if (field === 'pincode' && value !== getCurrentFormData().pincode) {
@@ -802,10 +765,9 @@ const handleSubTabClick = (subTab) => {
   const validateForm = () => {
     const currentFormData = getCurrentFormData();
     
-    if (!currentFormData.mobile || currentFormData.mobile.length !== 10) {
-      Alert.alert('Error', 'Please enter a valid 10-digit mobile number.');
-      return false;
-    }
+   if (!isValidMobile(currentFormData.mobile)) {
+  return false;   // no dialog; red border + small text show instead
+}
     
     if (!currentFormData.name || currentFormData.name.trim().length < 2) {
       Alert.alert('Error', 'Please enter a valid name.');
@@ -1079,11 +1041,7 @@ const loadSubmittedData = async () => {
 
         setSubmittedData(validData);
 
-        if (validData.length === 0) {
-          Alert.alert('No Data', `No ${requestType.toLowerCase()} found.`);
-        } else {
-          console.log(`Successfully loaded ${validData.length} ${requestType.toLowerCase()} record(s)`);
-        }
+       console.log(`Loaded ${validData.length} ${requestType.toLowerCase()} record(s)`);
       } catch (parseError) {
         console.error('JSON parsing error:', parseError);
         Alert.alert('Data Error', 'Invalid response format from server.');
@@ -1173,11 +1131,7 @@ const loadSubmittedDataAlternative = async () => {
         
         setSubmittedData(validData);
 
-        if (validData.length === 0) {
-          Alert.alert('No Data', `No ${requestType.toLowerCase()} found.`);
-        } else {
-          console.log(`ALTERNATIVE: Successfully loaded ${validData.length} ${requestType.toLowerCase()} record(s)`);
-        }
+       console.log(`ALTERNATIVE: Loaded ${validData.length} ${requestType.toLowerCase()} record(s)`);
       } catch (parseError) {
         console.error('ALTERNATIVE JSON parsing error:', parseError);
         Alert.alert('Data Error', 'Invalid response format from server.');
@@ -1269,11 +1223,7 @@ const loadAppointments = async () => {
         
         setSubmittedData(validData);
 
-        if (validData.length === 0) {
-          Alert.alert('No Data', 'No appointments found for this user.');
-        } else {
-          console.log(`Successfully loaded ${validData.length} appointment(s)`);
-        }
+       console.log(`Loaded ${validData.length} appointment(s)`);
 
       } catch (parseError) {
         console.error('JSON parsing error:', parseError);
@@ -1455,11 +1405,7 @@ const loadDataByStatus = async (status = selectedStatus) => {
 
         setSubmittedData(validData);
 
-        if (validData.length === 0) {
-          Alert.alert('No Data', `No ${getRequestType().toLowerCase()} found with status: ${status}`);
-        } else {
-          console.log(`Loaded ${validData.length} record(s) with status: ${status}`);
-        }
+       console.log(`Loaded ${validData.length} record(s) with status: ${status}`);
       } catch (parseError) {
         console.error('JSON parsing error:', parseError);
         Alert.alert('Data Error', 'Invalid response format from server.');
@@ -1578,6 +1524,7 @@ const renderAdminStatusFilter = () => {
 
   const handleSubmit = async () => {
     if (!activeMainTab) return;
+    setSubmitAttempted(true);
     
     // FIXED: Refresh user info before validation
     await getUserInfo();
@@ -1962,58 +1909,90 @@ Alert.alert(
   };
 
   const renderInputField = (
-  field,
-  label,
-  placeholder,
-  keyboardType = 'default',
-  multiline = false,
-  required = false,
-  note = null
+  field, label, placeholder, keyboardType = 'default',
+  multiline = false, required = false, note = null
 ) => {
   const currentFormData = getCurrentFormData();
   const isFocused = focusedField === field;
-  const hasValue = currentFormData[field] && currentFormData[field].length > 0;
-  
+  const value = currentFormData[field] || '';
+  const hasValue = value.length > 0;
+
+  const isMobileField = field === 'mobile';
+  const isDateField = field === 'requestedDate';
+
+  const mobileError =
+    isMobileField &&
+    !isValidMobile(value) &&
+    (
+      (hasValue && (!/^[6-9]/.test(value) || (value.length < 10 && !isFocused))) ||
+      submitAttempted
+    );
+
   return (
     <View style={styles.inputContainer}>
-      <TranslatableText 
+      <TranslatableText
         style={[styles.label, required && styles.requiredLabel, { fontSize: fontSize - 1 }]}
         cacheKey={`samvad_label_${field}`}
       >
         {label}
         {required && <Text style={styles.asterisk}> *</Text>}
       </TranslatableText>
-        <View style={[
-          styles.inputWrapper,
-          isFocused && styles.inputWrapperFocused,
-          hasValue && styles.inputWrapperFilled
-        ]}>
+
+      <View style={[
+        styles.inputWrapper,
+        isFocused && styles.inputWrapperFocused,
+        hasValue && styles.inputWrapperFilled,
+        mobileError && { borderColor: 'red', borderWidth: 1.5 },
+      ]}>
+        {isDateField ? (
+         <TouchableOpacity
+  style={[
+    styles.input,
+    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  ]}
+  onPress={() => setShowDatePicker(true)}
+  activeOpacity={0.7}
+>
+  <Text style={{ color: hasValue ? '#000' : '#999', fontSize: 16 }}>
+    {hasValue ? value : placeholder}
+  </Text>
+  <Icon name="calendar-today" size={22} color="#e16e2b" />
+</TouchableOpacity>
+        ) : (
           <TextInput
-            style={[
-              styles.input,
-              multiline && styles.multilineInput,
-              isFocused && styles.inputFocused
-            ]}
-            value={currentFormData[field] || ''}
+            style={[styles.input, multiline && styles.multilineInput, isFocused && styles.inputFocused]}
+            value={value}
             onChangeText={(text) => handleChange(field, text)}
             placeholder={placeholder}
             placeholderTextColor="#999"
             keyboardType={keyboardType}
             multiline={multiline}
-            textAlignVertical={multiline ? "top" : "center"}
+            textAlignVertical={multiline ? 'top' : 'center'}
             onFocus={() => setFocusedField(field)}
             onBlur={() => setFocusedField(null)}
             maxLength={field === 'mobile' ? 10 : field === 'pincode' ? 6 : undefined}
           />
-        </View>
-        {note && (
-          <Text style={styles.fieldNote}>
-            {note}
-          </Text>
         )}
       </View>
-    );
-  };
+
+      {mobileError && (
+        <Text style={{ color: 'red', fontSize: 10, marginTop: 3 }}>Enter valid number</Text>
+      )}
+
+      {isDateField && showDatePicker && (
+        <DateTimePicker
+          value={new Date()}
+          mode="date"
+          display="default"
+          minimumDate={new Date()}
+          onChange={onDateChange}
+        />
+      )}
+
+      {note && <Text style={styles.fieldNote}>{note}</Text>}
+    </View>
+  );
+};
 
   // FIXED: Pincode field now uses tab-specific verification state
   const renderPincodeField = () => {
@@ -2655,67 +2634,47 @@ const showItemDetails = (item) => {
           </View>
         </ScrollView>
     ) : activeSubTab === 'PREVIEW' ? (
-  <ScrollView 
-    contentContainerStyle={styles.contentArea}
-    showsVerticalScrollIndicator={false}
-  >
-    <View style={styles.contentCard}>
-      <Text style={styles.contentText}>Preview - {getFormHeader()}</Text>
-      {renderSubmittedDataList()}
-      <View style={styles.buttonContainer}>
-        <TouchableOpacity 
-          style={styles.cancelButton} 
-          onPress={() => setActiveSubTab(userRole === 'admin' ? 'LIST' : 'ADD')}
-        >
-          <Text style={styles.buttonText}>
-            {userRole === 'admin' ? 'Back to List' : `New ${getRequestType()}`}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity 
-          style={styles.submitButton} 
-          onPress={() => {
-            if (activeMainTab === 'APPOINTMENT') {
-              loadAppointments();
-            } else {
-              loadSubmittedData();
-            }
-          }}
-        >
-          <Text style={styles.buttonText}>Refresh</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
-  </ScrollView>
-) : activeSubTab === 'LIST' ? (
-  <ScrollView 
-    contentContainerStyle={styles.contentArea}
-    showsVerticalScrollIndicator={false}
-  >
-    <View style={styles.contentCard}>
-      <Text style={styles.contentText}>List - {getFormHeader()}</Text>
-      {renderListView()}
-      <View style={styles.buttonContainer}>
-        <TouchableOpacity 
-          style={styles.submitButton} 
-          onPress={() => {
-            if (activeMainTab === 'APPOINTMENT') {
-              loadAppointments();
-            } else {
-              loadSubmittedData();
-            }
-          }}
-        >
-          <Text style={styles.buttonText}>Refresh</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
-  </ScrollView>
-) : null}
-      
+      <ScrollView
+        contentContainerStyle={styles.contentArea}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.contentCard}>
+          <Text style={styles.contentText}>Preview - {getFormHeader()}</Text>
+          {renderSubmittedDataList()}
+          <View style={styles.buttonContainer}>
+            <TouchableOpacity
+              style={styles.cancelButton}
+              onPress={() => setActiveSubTab(userRole === 'admin' ? 'LIST' : 'ADD')}
+            >
+              <Text style={styles.buttonText}>
+                {userRole === 'admin' ? 'Back to List' : `New ${getRequestType()}`}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.submitButton} onPress={refreshData}>
+              <Text style={styles.buttonText}>Refresh</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </ScrollView>
+    ) : activeSubTab === 'LIST' ? (
+      <ScrollView
+        contentContainerStyle={styles.contentArea}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.contentCard}>
+          <Text style={styles.contentText}>List - {getFormHeader()}</Text>
+          {renderListView()}
+          <View style={styles.buttonContainer}>
+            <TouchableOpacity style={styles.submitButton} onPress={refreshData}>
+              <Text style={styles.buttonText}>Refresh</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </ScrollView>
+    ) : null}
+
     </View>
   );
 };
-
-
 
 export default SamvadScreen;

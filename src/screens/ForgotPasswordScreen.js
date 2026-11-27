@@ -16,7 +16,24 @@ import ConfigService from '../services/ConfigService';
 import ApiService from '../services/ApiService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import EncryptedStorage from 'react-native-encrypted-storage';
-
+const getLeaderMobileForApi = async (caller) => {
+  let mobile = '';
+  try {
+    mobile = (await EncryptedStorage.getItem('OWNER_MOBILE')) || '';
+    if (!String(mobile).trim()) {
+      const infoStr = await EncryptedStorage.getItem('AppOwnerInfo');
+      const info = infoStr ? JSON.parse(infoStr) : {};
+      mobile =
+        info.client_mobile || info.mobile_no || info.mobile ||
+        info.regd_mobile_no || info.regdMobileNo || info.mobile_number || '';
+    }
+  } catch (e) {
+    console.error(`[${caller}] owner mobile lookup failed:`, e);
+  }
+  mobile = String(mobile).trim();
+  console.log(`>>> [${caller}] SENDING leader_regd_mobile_no =`, mobile);
+  return mobile;
+};
 const ForgotPasswordScreen = ({ navigation }) => {
   const [email, setEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -116,62 +133,34 @@ const handleEmailVerification = async () => {
     Alert.alert('Error', 'Please enter a valid email address');
     return;
   }
-
   if (!apiEndpoints) {
     Alert.alert('Error', 'API configuration not loaded');
     return;
   }
 
   setEmailVerificationState('loading');
-
   try {
-    // ✅ GET LEADER MOBILE NUMBER from storage
-    const getMobileNumberFromStorage = async () => {
-      try {
-        const appOwnerInfoStr = await EncryptedStorage.getItem('AppOwnerInfo');
-        if (appOwnerInfoStr) {
-          const appOwnerInfo = JSON.parse(appOwnerInfoStr);
-          const memberIdentifier = appOwnerInfo.mobile_no || 
-                                  appOwnerInfo.regdMobileNo || 
-                                  appOwnerInfo.mobile_number || 
-                                  '7702000725';
-          return memberIdentifier;
-        }
-        
-        const storedMemberId = await EncryptedStorage.getItem('MOBILE_NUMBER') || 
-                              await EncryptedStorage.getItem('OWNER_MOBILE') ||
-                              '7702000725';
-        return storedMemberId;
-      } catch (error) {
-        console.error('Error retrieving mobile number:', error);
-        return '7702000725';
-      }
-    };
+    const leaderMobileNo = await getLeaderMobileForApi('fp-verifyEmail');
+    if (!leaderMobileNo) {
+      setEmailVerificationState('input');
+      Alert.alert('Error', 'Owner mobile not found. Please restart the app.');
+      return;
+    }
 
-    const leaderMobileNo = await getMobileNumberFromStorage();
-    console.log('📱 Leader Mobile No for email verification:', leaderMobileNo);
-
-    // ✅ PREPARE REQUEST BODY with leader_regd_mobile_no
     const requestBody = {
-      leader_regd_mobile_no: leaderMobileNo, // ✅ First parameter
-      user_email_id: email.trim().toLowerCase(), // ✅ CHANGED: email -> user_email_id
+      leader_regd_mobile_no: leaderMobileNo,
+      user_email_id: email.trim().toLowerCase(),
     };
+    console.log('📡 fp verifyEmail body:', JSON.stringify(requestBody));
 
-    console.log('📡 Email Verification Request:', requestBody);
-
-    // ✅ Call API with updated body
-    const result = await ApiService.authPost(
-      apiEndpoints.profile.verifyEmail, 
-      requestBody
-    );
-
-    console.log('✅ Email Verification Response:', result);
+    const result = await ApiService.publicPost(apiEndpoints.profile.verifyEmail, requestBody);
+    console.log('✅ fp verifyEmail response:', JSON.stringify(result));
 
     if (result.success) {
       setEmailVerificationState('verify');
     } else {
       setEmailVerificationState('input');
-      Alert.alert('Error', result.message || 'Failed to verify email. Please try again.');
+      Alert.alert('Error', result.message || 'Failed to verify email.');
     }
   } catch (error) {
     console.error('❌ Email Verification Error:', error);
@@ -190,49 +179,23 @@ const sendEmailOTP = async () => {
   try {
     setEmailVerificationState('loading');
 
-    // ✅ GET LEADER MOBILE NUMBER from storage
-    const getMobileNumberFromStorage = async () => {
-      try {
-        const appOwnerInfoStr = await EncryptedStorage.getItem('AppOwnerInfo');
-        if (appOwnerInfoStr) {
-          const appOwnerInfo = JSON.parse(appOwnerInfoStr);
-          const memberIdentifier = appOwnerInfo.mobile_no || 
-                                  appOwnerInfo.regdMobileNo || 
-                                  appOwnerInfo.mobile_number || 
-                                  '7702000725';
-          return memberIdentifier;
-        }
-        
-        const storedMemberId = await EncryptedStorage.getItem('MOBILE_NUMBER') || 
-                              await EncryptedStorage.getItem('OWNER_MOBILE') ||
-                              '7702000725';
-        return storedMemberId;
-      } catch (error) {
-        console.error('Error retrieving mobile number:', error);
-        return '7702000725';
-      }
-    };
+    const leaderMobileNo = await getLeaderMobileForApi('fp-sendOTP');
+    if (!leaderMobileNo) {
+      setEmailVerificationState('verify');
+      Alert.alert('Error', 'Owner mobile not found. Please restart the app.');
+      return;
+    }
 
-    const leaderMobileNo = await getMobileNumberFromStorage();
-    console.log('📱 Leader Mobile No for OTP:', leaderMobileNo);
-
-    // ✅ PREPARE REQUEST BODY with leader_regd_mobile_no and user_email_id
     const requestBody = {
       leader_regd_mobile_no: leaderMobileNo,
-      user_email_id: email.trim().toLowerCase(), // ✅ CHANGED: email -> user_email_id
+      user_email_id: email.trim().toLowerCase(),
     };
+    console.log('📡 fp sendOTP body:', JSON.stringify(requestBody));
 
-    console.log('📡 Send OTP Request:', requestBody);
+    const result = await ApiService.publicPost(apiEndpoints.profile.sendOTP, requestBody);
+    console.log('✅ fp sendOTP response:', JSON.stringify(result));
 
-    // ✅ Call API with updated body
-    const result = await ApiService.authPost(
-      apiEndpoints.profile.sendOTP, 
-      requestBody
-    );
-
-    console.log('✅ OTP Send API response:', result);
-
-    if (result.success && (result.data?.message === 'OTP sent to email successfully' || result.message === 'OTP sent to email successfully')) {
+    if (result.success) {
       setVerificationToken('dummy-token');
       setEmailVerificationState('otp');
       setOtpTimer(300);
@@ -243,7 +206,7 @@ const sendEmailOTP = async () => {
   } catch (error) {
     console.error('❌ OTP send error:', error);
     setEmailVerificationState('verify');
-    Alert.alert('Error', 'Failed to send OTP. Please try again.');
+    Alert.alert('Error', error.message || 'Failed to send OTP. Please try again.');
   }
 };
 
@@ -252,7 +215,6 @@ const verifyEmailOTP = async () => {
     Alert.alert('Error', 'Please enter the 6-digit OTP');
     return;
   }
-
   if (!apiEndpoints) {
     Alert.alert('Error', 'API configuration not loaded');
     return;
@@ -261,65 +223,24 @@ const verifyEmailOTP = async () => {
   try {
     setEmailVerificationState('loading');
 
-    // ✅ GET APP_KEY from secure storage
-    const appKey = await EncryptedStorage.getItem('APP_KEY');
-
-    if (!appKey) {
-      Alert.alert('Error', 'APP KEY not found');
+    const leaderMobileNo = await getLeaderMobileForApi('fp-verifyOTP');
+    if (!leaderMobileNo) {
+      setEmailVerificationState('otp');
+      Alert.alert('Error', 'Owner mobile not found. Please restart the app.');
       return;
     }
 
-    // ✅ GET LEADER MOBILE NUMBER from storage
-    const getMobileNumberFromStorage = async () => {
-      try {
-        const appOwnerInfoStr = await EncryptedStorage.getItem('AppOwnerInfo');
-        if (appOwnerInfoStr) {
-          const appOwnerInfo = JSON.parse(appOwnerInfoStr);
-          const memberIdentifier = appOwnerInfo.mobile_no || 
-                                  appOwnerInfo.regdMobileNo || 
-                                  appOwnerInfo.mobile_number || 
-                                  '7702000725';
-          return memberIdentifier;
-        }
-        
-        const storedMemberId = await EncryptedStorage.getItem('MOBILE_NUMBER') || 
-                              await EncryptedStorage.getItem('OWNER_MOBILE') ||
-                              '7702000725';
-        return storedMemberId;
-      } catch (error) {
-        console.error('Error retrieving mobile number:', error);
-        return '7702000725';
-      }
-    };
-
-    const leaderMobileNo = await getMobileNumberFromStorage();
-    console.log('📱 Leader Mobile No for OTP verification:', leaderMobileNo);
-
-    // ✅ PREPARE REQUEST BODY
     const requestBody = {
-      leader_regd_mobile_no: leaderMobileNo, // ✅ ADD THIS
-      user_email_id: email.trim().toLowerCase(), // ✅ CHANGED: email -> user_email_id
+      leader_regd_mobile_no: leaderMobileNo,
+      user_email_id: email.trim().toLowerCase(),
       otp: emailOtp,
     };
+    console.log('📡 fp verifyOTP body:', JSON.stringify(requestBody));
 
-    console.log('📡 Verify OTP Request:', requestBody);
+    const result = await ApiService.publicPost(apiEndpoints.profile.verifyEmailOTP, requestBody);
+    console.log('✅ fp verifyOTP response:', JSON.stringify(result));
 
-    const result = await ApiService.authPost(
-      apiEndpoints.profile.verifyEmailOTP,
-      requestBody,
-      {
-        'x-app-key': appKey,
-        'Content-Type': 'application/json',
-      }
-    );
-
-    console.log('✅ Verification response:', result);
-
-    if (
-      result.success ||
-      result.message === 'Email verified successfully!' ||
-      result.data?.message === 'Email verified successfully!'
-    ) {
+    if (result.success) {
       setIsEmailVerified(true);
       setEmailVerificationState('verified');
       Alert.alert('Success', 'Email verified successfully!');
@@ -329,11 +250,10 @@ const verifyEmailOTP = async () => {
       setEmailVerificationState('otp');
       Alert.alert('Error', result.message || 'OTP verification failed.');
     }
-
   } catch (error) {
     console.error('❌ Verification error:', error);
     setEmailVerificationState('otp');
-    Alert.alert('Error', 'Failed to verify OTP. Please try again.');
+    Alert.alert('Error', error.message || 'Failed to verify OTP. Please try again.');
   }
 };
 
@@ -368,103 +288,35 @@ const verifyEmailOTP = async () => {
   setLoading(true);
 
   try {
-    // ✅ GET LEADER MOBILE NUMBER from storage (same pattern as other functions)
-    const getMobileNumberFromStorage = async () => {
-      try {
-        const appOwnerInfoStr = await EncryptedStorage.getItem('AppOwnerInfo');
-        if (appOwnerInfoStr) {
-          const appOwnerInfo = JSON.parse(appOwnerInfoStr);
-          const memberIdentifier = appOwnerInfo.mobile_no || 
-                                  appOwnerInfo.regdMobileNo || 
-                                  appOwnerInfo.mobile_number || 
-                                  appOwnerInfo.client_mobile || // ✅ Added this field
-                                  '7702000725';
-          return memberIdentifier;
-        }
-        
-        const storedMemberId = await EncryptedStorage.getItem('MOBILE_NUMBER') || 
-                              await EncryptedStorage.getItem('OWNER_MOBILE') ||
-                              '7702000725';
-        return storedMemberId;
-      } catch (error) {
-        console.error('Error retrieving mobile number:', error);
-        return '7702000725';
-      }
-    };
-
-    const leaderMobile = await getMobileNumberFromStorage();
-    console.log('📱 Leader Mobile No for password reset:', leaderMobile);
-
+    const leaderMobile = await getLeaderMobileForApi('fp-resetPassword');
     if (!leaderMobile) {
-      Alert.alert("Error", "Owner mobile not found. Restart app.");
+      Alert.alert('Error', 'Owner mobile not found. Restart app.');
       return;
-    }
-
-    // Get Access Token
-    const accessToken = await AsyncStorage.getItem("userAccessToken")
-      || await AsyncStorage.getItem("jwt_token")
-      || await EncryptedStorage.getItem("ACCESS_TOKEN")
-      || await EncryptedStorage.getItem("accessToken"); // ✅ Added common token key
-
-    if (!accessToken) {
-      Alert.alert("Error", "Session expired. Please log in again.");
-      navigation.navigate("Login");
-      return;
-    }
-
-    // Get App Key
-    const appKey = await EncryptedStorage.getItem("APP_KEY");
-
-    if (!appKey) {
-      console.warn('⚠️ APP_KEY not found, continuing without it');
     }
 
     const baseUrl = await ConfigService.getBaseUrl();
     const apiUrl = `${baseUrl}/api/profile/fp`;
 
-    // ✅ Required API Body (matches Postman exactly)
     const requestPayload = {
       leader_regd_mobile_no: leaderMobile,
-      user_email_id: email.trim().toLowerCase(), // ✅ Already correct
-      npassword: newPassword // ✅ Already correct
+      user_email_id: email.trim().toLowerCase(),
+      npassword: newPassword,
     };
+    console.log('📡 fp reset body:', { ...requestPayload, npassword: '***' });
 
-    console.log('📡 Forgot Password Request:', requestPayload);
+    const result = await ApiService.publicPut(apiUrl, requestPayload);
+    console.log('✅ Password Reset Response:', JSON.stringify(result));
 
-    // ✅ Headers
-    const headers = {
-      "Content-Type": "application/json",
-      "Authorization": `Bearer ${accessToken}`,
-      "x-access-token": accessToken,
-    };
-
-    if (appKey) {
-      headers["x-app-key"] = appKey;
-    }
-
-    console.log('📋 Request Headers:', {
-      'Content-Type': headers['Content-Type'],
-      'Authorization': accessToken ? 'Bearer ***' : 'Missing',
-      'x-app-key': appKey ? 'Present' : 'Missing',
-    });
-
-    const result = await ApiService.authPut(apiUrl, requestPayload, headers);
-
-    console.log('✅ Password Reset Response:', result);
-
-    if (result?.success || result?.message === "Password updated successfully") {
-      Alert.alert(
-        "Success",
-        "Password reset successfully!",
-        [{ text: "OK", onPress: () => navigation.navigate("Login") }]
-      );
+    if (result?.success) {
+      Alert.alert('Success', 'Password reset successfully!', [
+        { text: 'OK', onPress: () => navigation.navigate('Login') },
+      ]);
     } else {
-      Alert.alert("Error", result?.message || "Failed to reset password");
+      Alert.alert('Error', result?.message || 'Failed to reset password');
     }
-
   } catch (error) {
     console.error('❌ Password Reset Error:', error);
-    Alert.alert("Error", error?.message || "Something went wrong");
+    Alert.alert('Error', error?.message || 'Something went wrong');
   } finally {
     setLoading(false);
   }

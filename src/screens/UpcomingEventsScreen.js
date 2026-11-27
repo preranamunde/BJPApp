@@ -22,6 +22,48 @@ import { getCurrentUserRole, checkIfCurrentUserIsAdmin } from '../../App';
 
 const { width } = Dimensions.get('window');
 
+const LOGIN_REQUIRED_MSG = 'Please log in to perform this action.';
+
+// Owner (leader) mobile - NOT the logged-in user's own mobile
+const getOwnerMobile = async () => {
+  try {
+    const stored = await EncryptedStorage.getItem('OWNER_MOBILE');
+    if (stored && String(stored).trim()) return String(stored).trim();
+
+    const str = await EncryptedStorage.getItem('AppOwnerInfo');
+    if (str) {
+      const info = JSON.parse(str);
+      const val =
+        info.mobile_no || info.client_mobile || info.mobile ||
+        info.regd_mobile_no || info.regdMobileNo || '';
+      return String(val).trim();
+    }
+    return '';
+  } catch (e) {
+    console.error('Error getting owner mobile:', e);
+    return '';
+  }
+};
+
+// Logged-in user's email, always fresh.
+// ✅ Returns '' (never throws) when nobody is logged in.
+const getFreshEmail = async () => {
+  try {
+    const cu = (await getCurrentUserRole()) || {};
+    const email =
+      cu.loggedin_email ||
+      cu.email ||
+      cu.user_email_id ||
+      (await AsyncStorage.getItem('userEmail')) ||
+      (await EncryptedStorage.getItem('LOGGED_IN_EMAIL')) ||
+      '';
+    return String(email).trim().toLowerCase();
+  } catch (e) {
+    console.error('Error getting fresh email:', e);
+    return '';
+  }
+};
+
 // ✅ Three Dot Menu Component
 const ThreeDotMenu = ({ visible, position, onEdit, onDelete, onDismiss }) => {
   if (!visible) return null;
@@ -33,16 +75,16 @@ const ThreeDotMenu = ({ visible, position, onEdit, onDelete, onDismiss }) => {
       animationType="none"
       onRequestClose={onDismiss}
     >
-      <TouchableOpacity 
-        style={styles.dropdownOverlay} 
-        activeOpacity={1} 
+      <TouchableOpacity
+        style={styles.dropdownOverlay}
+        activeOpacity={1}
         onPress={onDismiss}
       >
         <View style={[styles.dropdownMenu, {
           top: position.y,
           left: position.x - 120,
         }]}>
-          <TouchableOpacity 
+          <TouchableOpacity
             style={styles.dropdownItem}
             onPress={onEdit}
             activeOpacity={0.7}
@@ -50,10 +92,10 @@ const ThreeDotMenu = ({ visible, position, onEdit, onDelete, onDismiss }) => {
             <Text style={styles.dropdownItemIcon}>✏️</Text>
             <Text style={styles.dropdownItemText}>Edit</Text>
           </TouchableOpacity>
-          
+
           <View style={styles.dropdownSeparator} />
-          
-          <TouchableOpacity 
+
+          <TouchableOpacity
             style={[styles.dropdownItem, styles.dropdownDeleteItem]}
             onPress={onDelete}
             activeOpacity={0.7}
@@ -66,8 +108,9 @@ const ThreeDotMenu = ({ visible, position, onEdit, onDelete, onDismiss }) => {
     </Modal>
   );
 };
-// Add Media Modal Component
-const AddEventModal = ({ visible, onClose, onSave, regdMobileNo, userEmail }) => {
+
+// Add Event Modal Component
+const AddEventModal = ({ visible, onClose, onSave }) => {
   const [header, setHeader] = useState('');
   const [narration, setNarration] = useState('');
   const [url, setUrl] = useState('');
@@ -76,7 +119,6 @@ const AddEventModal = ({ visible, onClose, onSave, regdMobileNo, userEmail }) =>
 
   useEffect(() => {
     if (visible) {
-      // Reset form when modal opens
       setHeader('');
       setNarration('');
       setUrl('');
@@ -104,172 +146,66 @@ const AddEventModal = ({ visible, onClose, onSave, regdMobileNo, userEmail }) =>
     });
   };
 
- const handleSave = async () => {
-  if (!header.trim()) {
-    Alert.alert('Validation Error', 'Please enter an event title');
-    return;
-  }
-
-  if (!selectedImage) {
-    Alert.alert('Validation Error', 'Please select an image file');
-    return;
-  }
-
-  setSaving(true);
-  try {
-    console.log('🔄 Starting event creation...');
-    
-    // ✅ GET FRESH USER INFO (SAME AS PASSWORD CHANGE)
-    const currentUserInfo = await getCurrentUserRole();
-    const freshEmail = currentUserInfo.loggedin_email || 
-                       currentUserInfo.email || 
-                       currentUserInfo.user_email_id || 
-                       '';
-    const freshMobile = currentUserInfo.mobile || 
-                        currentUserInfo.regdMobileNo || 
-                        currentUserInfo.leader_regd_mobile_no || 
-                        '';
-    
-    console.log('✅ Fresh credentials from getCurrentUserRole:', {
-      email: freshEmail,
-      mobile: freshMobile
-    });
-
-    let loggedInEmail = freshEmail;
-    let mobileNo = freshMobile;
-    
-    // STEP 1: Fallback - Get from AsyncStorage
-    if (!loggedInEmail || !mobileNo) {
-      console.log('⚠️ getCurrentUserRole incomplete, checking AsyncStorage...');
-      
-      if (!loggedInEmail) {
-        loggedInEmail = await AsyncStorage.getItem('userEmail') || 
-                        await AsyncStorage.getItem('user_email_id') ||
-                        await EncryptedStorage.getItem('LOGGED_IN_EMAIL') ||
-                        '';
-      }
-      
-      const userData = await AsyncStorage.getItem('userData');
-      if (userData) {
-        try {
-          const parsedUserData = JSON.parse(userData);
-          
-          if (!mobileNo) {
-            mobileNo = parsedUserData.mobile || 
-                      parsedUserData.mobileNo || 
-                      parsedUserData.mobile_no ||
-                      parsedUserData.client_mobile ||
-                      parsedUserData.phone ||
-                      parsedUserData.regdMobileNo ||
-                      '';
-          }
-          
-          if (!loggedInEmail) {
-            loggedInEmail = parsedUserData.email ||
-                           parsedUserData.emailid ||
-                           parsedUserData.user_email_id ||
-                           parsedUserData.email_id ||
-                           parsedUserData.user_email ||
-                           '';
-          }
-        } catch (parseError) {
-          console.error('❌ Error parsing userData:', parseError);
-        }
-      }
+  const handleSave = async () => {
+    if (!header.trim()) {
+      Alert.alert('Validation Error', 'Please enter an event title');
+      return;
     }
-    
-    // STEP 2: Final fallback to AppOwnerInfo
-    if (!loggedInEmail || !mobileNo) {
-      console.log('⚠️ Still incomplete, checking AppOwnerInfo...');
-      
-      const appOwnerInfoStr = await EncryptedStorage.getItem('AppOwnerInfo');
-      if (appOwnerInfoStr) {
-        try {
-          const appOwnerInfo = JSON.parse(appOwnerInfoStr);
-          
-          if (!loggedInEmail) {
-            loggedInEmail = appOwnerInfo.emailid || 
-                           appOwnerInfo.email || 
-                           appOwnerInfo.user_email_id ||
-                           appOwnerInfo.email_id ||
-                           appOwnerInfo.user_email ||
-                           '';
-          }
-          
-          if (!mobileNo) {
-            mobileNo = appOwnerInfo.client_mobile || 
-                      appOwnerInfo.mobile_no || 
-                      appOwnerInfo.mobile ||
-                      appOwnerInfo.regdMobileNo ||
-                      appOwnerInfo.leader_regd_mobile_no ||
-                      '';
-          }
-        } catch (parseError) {
-          console.error('❌ Error parsing AppOwnerInfo:', parseError);
-        }
-      }
-    }
-
-    console.log('📧 Final Email:', loggedInEmail);
-    console.log('📱 Final Mobile:', mobileNo);
-
-    // STEP 3: Validate credentials
-    if (!loggedInEmail || !mobileNo) {
-      console.error('❌ Missing credentials after all attempts');
-      Alert.alert(
-        'Error', 
-        'Unable to retrieve your account credentials. Please log out and log in again.\n\n' +
-        `Email found: ${loggedInEmail || 'No'}\n` +
-        `Mobile found: ${mobileNo || 'No'}`
-      );
-      setSaving(false);
+    if (!selectedImage) {
+      Alert.alert('Validation Error', 'Please select an image file');
       return;
     }
 
-    // STEP 4: Prepare and send request
-    const baseUrl = await ConfigService.getBaseUrl();
-    const apiUrl = `${baseUrl}/api/mediacorner`;
+    setSaving(true);
+    try {
+      const mobileNo = await getOwnerMobile();
+      const loggedInEmail = await getFreshEmail();
 
-    const formData = new FormData();
-    formData.append('leader_regd_mobile_no', mobileNo);      // ✅ Fresh mobile
-    formData.append('user_email_id', loggedInEmail);         // ✅ Fresh email
-    formData.append('media_header', header);
-    formData.append('media_narration', narration);
-    formData.append('media_url', url);
-    formData.append('media_type', 'UE');
+      console.log('📱 Owner Mobile:', mobileNo);
+      console.log('📧 Email:', loggedInEmail);
 
-    // Add the file
-    const fileUri = selectedImage.uri;
-    const fileName = fileUri.split('/').pop();
-    const fileType = selectedImage.type || (
-      fileName.endsWith('.jpg') || fileName.endsWith('.jpeg') ? 'image/jpeg' : 'image/png'
-    );
+      // ✅ Credentials are only required for write actions
+      if (!loggedInEmail || !mobileNo) {
+        Alert.alert('Error', LOGIN_REQUIRED_MSG);
+        return;
+      }
 
-    formData.append('media_file', {
-      uri: fileUri,
-      name: fileName,
-      type: fileType,
-    });
+      const baseUrl = await ConfigService.getBaseUrl();
+      const apiUrl = `${baseUrl}/api/mediacorner`;
 
-    console.log('📤 Creating new event...');
-    const result = await ApiService.authPost(apiUrl, formData, {}, true);
+      const formData = new FormData();
+      formData.append('leader_regd_mobile_no', mobileNo);
+      formData.append('user_email_id', loggedInEmail);
+      formData.append('media_header', header);
+      formData.append('media_narration', narration);
+      formData.append('media_url', url);
+      formData.append('media_type', 'UE');
 
-    console.log('📥 POST Response:', result);
+      const fileUri = selectedImage.uri;
+      const fileName = fileUri.split('/').pop();
+      const fileType = selectedImage.type || (
+        fileName.endsWith('.jpg') || fileName.endsWith('.jpeg') ? 'image/jpeg' : 'image/png'
+      );
 
-    if (result.success) {
-      Alert.alert('✅ Success', 'Event created successfully');
-      onSave();
-      onClose();
-    } else {
-      throw new Error(result.message || 'Creation failed');
+      formData.append('media_file', { uri: fileUri, name: fileName, type: fileType });
+
+      const result = await ApiService.authPost(apiUrl, formData, {}, true);
+      console.log('📥 POST Response:', result);
+
+      if (result.success) {
+        Alert.alert('✅ Success', 'Event created successfully');
+        onSave();
+        onClose();
+      } else {
+        throw new Error(result.message || 'Creation failed');
+      }
+    } catch (error) {
+      console.error('❌ Error creating event:', error);
+      Alert.alert('Error', error.message || 'Failed to create event');
+    } finally {
+      setSaving(false);
     }
-  } catch (error) {
-    console.error('❌ Error creating event:', error);
-    Alert.alert('Error', error.message || 'Failed to create event');
-  } finally {
-    setSaving(false);
-  }
-};
+  };
 
   return (
     <Modal
@@ -288,7 +224,6 @@ const AddEventModal = ({ visible, onClose, onSave, regdMobileNo, userEmail }) =>
           </View>
 
           <ScrollView style={styles.modalContent} showsVerticalScrollIndicator={false}>
-            {/* Header Input */}
             <Text style={styles.label}>Event Title *</Text>
             <TextInput
               style={styles.input}
@@ -298,7 +233,6 @@ const AddEventModal = ({ visible, onClose, onSave, regdMobileNo, userEmail }) =>
               placeholderTextColor="#999"
             />
 
-            {/* Description Input */}
             <Text style={styles.label}>Description</Text>
             <TextInput
               style={[styles.input, styles.textArea]}
@@ -310,7 +244,6 @@ const AddEventModal = ({ visible, onClose, onSave, regdMobileNo, userEmail }) =>
               numberOfLines={4}
             />
 
-            {/* URL Input */}
             <Text style={styles.label}>URL</Text>
             <TextInput
               style={styles.input}
@@ -321,9 +254,8 @@ const AddEventModal = ({ visible, onClose, onSave, regdMobileNo, userEmail }) =>
               autoCapitalize="none"
             />
 
-            {/* File Upload Section */}
             <Text style={styles.label}>Event Image *</Text>
-            <TouchableOpacity 
+            <TouchableOpacity
               style={styles.imagePickerButton}
               onPress={handlePickImage}
             >
@@ -333,18 +265,17 @@ const AddEventModal = ({ visible, onClose, onSave, regdMobileNo, userEmail }) =>
               </Text>
             </TouchableOpacity>
 
-            {/* Show selected file preview */}
             {selectedImage && (
               <View style={styles.selectedImagePreview}>
-                <Image 
-                  source={{ uri: selectedImage.uri }} 
+                <Image
+                  source={{ uri: selectedImage.uri }}
                   style={styles.previewImage}
                   resizeMode="cover"
                 />
                 <Text style={styles.imageInfoText}>
                   {selectedImage.fileName || 'File selected'}
                 </Text>
-                <TouchableOpacity 
+                <TouchableOpacity
                   style={styles.removeImageButton}
                   onPress={() => setSelectedImage(null)}
                 >
@@ -355,14 +286,14 @@ const AddEventModal = ({ visible, onClose, onSave, regdMobileNo, userEmail }) =>
           </ScrollView>
 
           <View style={styles.modalFooter}>
-            <TouchableOpacity 
+            <TouchableOpacity
               style={[styles.modalButton, styles.cancelButton]}
               onPress={onClose}
             >
               <Text style={styles.cancelButtonText}>Cancel</Text>
             </TouchableOpacity>
-            
-            <TouchableOpacity 
+
+            <TouchableOpacity
               style={[styles.modalButton, styles.saveButton]}
               onPress={handleSave}
               disabled={saving}
@@ -379,13 +310,13 @@ const AddEventModal = ({ visible, onClose, onSave, regdMobileNo, userEmail }) =>
     </Modal>
   );
 };
-// ✅ Edit Modal Component
+
 // ✅ Edit Modal Component with Image Upload
 const EditEventModal = ({ visible, item, onClose, onSave }) => {
   const [header, setHeader] = useState('');
   const [narration, setNarration] = useState('');
   const [url, setUrl] = useState('');
-  const [selectedImage, setSelectedImage] = useState(null);  // ✅ NEW
+  const [selectedImage, setSelectedImage] = useState(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -393,11 +324,10 @@ const EditEventModal = ({ visible, item, onClose, onSave }) => {
       setHeader(item.media_header || '');
       setNarration(item.media_narration || '');
       setUrl(item.media_url || '');
-      setSelectedImage(null);  // ✅ Reset image on new item
+      setSelectedImage(null);
     }
   }, [item]);
 
-  // ✅ NEW: Image picker handler
   const handlePickImage = () => {
     const options = {
       mediaType: 'photo',
@@ -432,7 +362,7 @@ const EditEventModal = ({ visible, item, onClose, onSave }) => {
         media_narration: narration,
         media_url: url,
         media_type: 'UE',
-        media_file: selectedImage  // ✅ Include selected image
+        media_file: selectedImage,
       });
       onClose();
     } catch (error) {
@@ -459,7 +389,6 @@ const EditEventModal = ({ visible, item, onClose, onSave }) => {
           </View>
 
           <ScrollView style={styles.modalContent} showsVerticalScrollIndicator={false}>
-            {/* Event Title Input */}
             <Text style={styles.label}>Event Title *</Text>
             <TextInput
               style={styles.input}
@@ -469,7 +398,6 @@ const EditEventModal = ({ visible, item, onClose, onSave }) => {
               placeholderTextColor="#999"
             />
 
-            {/* Description Input */}
             <Text style={styles.label}>Description</Text>
             <TextInput
               style={[styles.input, styles.textArea]}
@@ -481,7 +409,6 @@ const EditEventModal = ({ visible, item, onClose, onSave }) => {
               numberOfLines={4}
             />
 
-            {/* URL Input */}
             <Text style={styles.label}>URL</Text>
             <TextInput
               style={styles.input}
@@ -492,9 +419,8 @@ const EditEventModal = ({ visible, item, onClose, onSave }) => {
               autoCapitalize="none"
             />
 
-            {/* ✅ NEW: Image Upload Section */}
             <Text style={styles.label}>Update Image (Optional)</Text>
-            <TouchableOpacity 
+            <TouchableOpacity
               style={styles.imagePickerButton}
               onPress={handlePickImage}
             >
@@ -504,18 +430,17 @@ const EditEventModal = ({ visible, item, onClose, onSave }) => {
               </Text>
             </TouchableOpacity>
 
-            {/* ✅ NEW: Show selected image preview */}
             {selectedImage && (
               <View style={styles.selectedImagePreview}>
-                <Image 
-                  source={{ uri: selectedImage.uri }} 
+                <Image
+                  source={{ uri: selectedImage.uri }}
                   style={styles.previewImage}
                   resizeMode="cover"
                 />
                 <Text style={styles.imageInfoText}>
                   {selectedImage.fileName || 'New image selected'}
                 </Text>
-                <TouchableOpacity 
+                <TouchableOpacity
                   style={styles.removeImageButton}
                   onPress={() => setSelectedImage(null)}
                 >
@@ -524,7 +449,6 @@ const EditEventModal = ({ visible, item, onClose, onSave }) => {
               </View>
             )}
 
-            {/* ✅ Show current image info if no new image selected */}
             {!selectedImage && item?.media_file && (
               <View style={styles.currentImageInfo}>
                 <Text style={styles.currentImageText}>
@@ -535,14 +459,14 @@ const EditEventModal = ({ visible, item, onClose, onSave }) => {
           </ScrollView>
 
           <View style={styles.modalFooter}>
-            <TouchableOpacity 
+            <TouchableOpacity
               style={[styles.modalButton, styles.cancelButton]}
               onPress={onClose}
             >
               <Text style={styles.cancelButtonText}>Cancel</Text>
             </TouchableOpacity>
-            
-            <TouchableOpacity 
+
+            <TouchableOpacity
               style={[styles.modalButton, styles.saveButton]}
               onPress={handleSave}
               disabled={saving}
@@ -561,118 +485,101 @@ const EditEventModal = ({ visible, item, onClose, onSave }) => {
 };
 
 // ✅ Event Item Component
-const EventItem = React.memo(({ 
-  item, 
-  index, 
-  regdMobileNo, 
+const EventItem = React.memo(({
+  item,
+  index,
+  regdMobileNo,
   userEmail,
   isAdmin,
   onEdit,
-  onDelete 
+  onDelete,
 }) => {
   const [imageUri, setImageUri] = useState(null);
   const [imageLoading, setImageLoading] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
   const [menuPosition, setMenuPosition] = useState({ x: 0, y: 0 });
 
- useEffect(() => {
-  let mounted = true;
-  
-  const loadAuthenticatedImage = async () => {
-    if (!item.media_file) return;
-    
-    setImageLoading(true);
-    
-    try {
-      // ✅ Normalize the media URL
-      let mediaUrl = item.media_file;
-      
-      // If it's already a full URL, normalize it
-      if (mediaUrl.startsWith('http://') || mediaUrl.startsWith('https://')) {
-        // Remove port from ngrok URLs
-        if (mediaUrl.includes('ngrok-free.app:')) {
-          mediaUrl = mediaUrl.replace(/:(\d+)\//, '/');
-          console.log('🔧 Fixed ngrok URL (removed port):', mediaUrl);
-        }
-        
-        // Replace localhost with ngrok
-        if (mediaUrl.includes('localhost:5000') || mediaUrl.includes('localhost:')) {
+  useEffect(() => {
+    let mounted = true;
+
+    const loadAuthenticatedImage = async () => {
+      if (!item.media_file) return;
+
+      setImageLoading(true);
+
+      try {
+        let mediaUrl = item.media_file;
+
+        if (mediaUrl.startsWith('http://') || mediaUrl.startsWith('https://')) {
+          if (mediaUrl.includes('ngrok-free.app:')) {
+            mediaUrl = mediaUrl.replace(/:(\d+)\//, '/');
+          }
+          if (mediaUrl.includes('localhost:')) {
+            const baseUrl = await ConfigService.getBaseUrl();
+            mediaUrl = mediaUrl.replace(/http:\/\/localhost:\d+/, baseUrl);
+          }
+        } else {
           const baseUrl = await ConfigService.getBaseUrl();
-          mediaUrl = mediaUrl.replace(/http:\/\/localhost:\d+/, baseUrl);
-          console.log('🔧 Replaced localhost with ngrok:', mediaUrl);
+          const cleanMediaFile = mediaUrl.replace(/^[\\\/]+/, '').replace(/\\/g, '/');
+          const encodedMediaFile = encodeURIComponent(cleanMediaFile);
+          // ✅ userEmail may be empty when not logged in - that's fine
+          const encodedEmail = encodeURIComponent(userEmail || '');
+
+          mediaUrl = `${baseUrl}/api/mediacorner/asset/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodedEmail}&media_file=${encodedMediaFile}`;
         }
-      } else {
-        // For relative paths, construct full URL
-        const baseUrl = await ConfigService.getBaseUrl();
-        const cleanMediaFile = mediaUrl.replace(/^[\\\/]+/, '');
-        const encodedMediaFile = encodeURIComponent(cleanMediaFile);
-        const encodedEmail = encodeURIComponent(userEmail);
-        
-        mediaUrl = `${baseUrl}/api/mediacorner/asset/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodedEmail}&media_file=${encodedMediaFile}`;
-      }
-      
-      console.log('🔑 Fetching image from:', mediaUrl);
-      
-      // Get authentication credentials
-      const appKey = await EncryptedStorage.getItem('APP_KEY');
-      const accessToken = await EncryptedStorage.getItem('accessToken');
-      
-      // Fetch with proper headers
-      const response = await fetch(mediaUrl, {
-        method: 'GET',
-        headers: {
-          'x-app-key': appKey || '',
-          'Authorization': `Bearer ${accessToken || ''}`,
-          'ngrok-skip-browser-warning': 'true', // ✅ Critical for ngrok
-          'Accept': 'image/*',
-        },
-      });
 
-      console.log('📡 Response status:', response.status);
+        console.log('🔑 Fetching image from:', mediaUrl);
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error('❌ Response error:', errorText.substring(0, 200));
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-      }
+        const appKey = await EncryptedStorage.getItem('APP_KEY');
+        // ✅ Try every known token location (same as Media Corner + fallbacks)
+        const accessToken =
+          (await EncryptedStorage.getItem('accessToken')) ||
+          (await AsyncStorage.getItem('jwt_token')) ||
+          (await AsyncStorage.getItem('userAccessToken')) ||
+          (await EncryptedStorage.getItem('ACCESS_TOKEN')) ||
+          '';
 
-      // Convert to blob
-      const blob = await response.blob();
-      console.log('📦 Image blob size:', blob.size, 'bytes');
-      console.log('📦 Image blob type:', blob.type);
-      
-      // Convert blob to base64
-      const reader = new FileReader();
-      
-      reader.onloadend = () => {
-        if (mounted) {
-          console.log('✅ Image loaded as base64');
-          setImageUri(reader.result);
+        const response = await fetch(mediaUrl, {
+          method: 'GET',
+          headers: {
+            'x-app-key': appKey || '',
+            'Authorization': `Bearer ${accessToken || ''}`,
+            'ngrok-skip-browser-warning': 'true',
+            'Accept': 'image/*',
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}: ${response.statusText}`);
         }
-      };
-      
-      reader.onerror = (error) => {
-        console.error('❌ FileReader error:', error);
+
+        const blob = await response.blob();
+        const reader = new FileReader();
+
+        reader.onloadend = () => {
+          if (mounted) setImageUri(reader.result);
+        };
+
+        reader.onerror = (error) => {
+          console.error('❌ FileReader error:', error);
+          if (mounted) setImageUri(null);
+        };
+
+        reader.readAsDataURL(blob);
+      } catch (error) {
+        console.error('❌ Error loading image:', error);
         if (mounted) setImageUri(null);
-      };
-      
-      reader.readAsDataURL(blob);
-      
-    } catch (error) {
-      console.error('❌ Error loading image:', error);
-      console.error('❌ Details:', error.message);
-      if (mounted) setImageUri(null);
-    } finally {
-      if (mounted) setImageLoading(false);
-    }
-  };
-  
-  loadAuthenticatedImage();
-  
-  return () => {
-    mounted = false;
-  };
-}, [item.media_file, regdMobileNo, userEmail]);
+      } finally {
+        if (mounted) setImageLoading(false);
+      }
+    };
+
+    loadAuthenticatedImage();
+
+    return () => {
+      mounted = false;
+    };
+  }, [item.media_file, regdMobileNo, userEmail]);
 
   const handleMenuPress = (event) => {
     const { pageX, pageY } = event.nativeEvent;
@@ -692,11 +599,11 @@ const EventItem = React.memo(({
       'Are you sure you want to delete this event?',
       [
         { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Yes', 
+        {
+          text: 'Yes',
           onPress: () => onDelete(item),
-          style: 'destructive'
-        }
+          style: 'destructive',
+        },
       ]
     );
   };
@@ -713,14 +620,14 @@ const EventItem = React.memo(({
               {new Date(item.created_at).toLocaleDateString('en-IN', {
                 day: '2-digit',
                 month: 'short',
-                year: 'numeric'
+                year: 'numeric',
               })}
             </Text>
           )}
         </View>
-        
+
         {isAdmin && (
-          <TouchableOpacity 
+          <TouchableOpacity
             style={styles.actionButton}
             onPress={handleMenuPress}
             activeOpacity={0.7}
@@ -729,8 +636,7 @@ const EventItem = React.memo(({
           </TouchableOpacity>
         )}
       </View>
-      
-      {/* ✅ Only show menu for admin */}
+
       {isAdmin && (
         <ThreeDotMenu
           visible={menuVisible}
@@ -748,9 +654,9 @@ const EventItem = React.memo(({
       )}
 
       {!imageLoading && imageUri && (
-        <Image 
+        <Image
           source={{ uri: imageUri }}
-          style={styles.eventImage} 
+          style={styles.eventImage}
           resizeMode="cover"
         />
       )}
@@ -766,9 +672,9 @@ const EventItem = React.memo(({
       )}
 
       {item.media_url && (
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.linkButton}
-          onPress={() => Linking.openURL(item.media_url).catch(() => 
+          onPress={() => Linking.openURL(item.media_url).catch(() =>
             Alert.alert('Error', 'Could not open the link')
           )}
         >
@@ -782,9 +688,9 @@ const EventItem = React.memo(({
 // Add FAB Component
 const AddEventFAB = ({ onPress, visible }) => {
   if (!visible) return null;
-  
+
   return (
-    <TouchableOpacity 
+    <TouchableOpacity
       style={styles.fab}
       onPress={onPress}
       activeOpacity={0.8}
@@ -793,241 +699,119 @@ const AddEventFAB = ({ onPress, visible }) => {
     </TouchableOpacity>
   );
 };
+
 // ✅ MAIN COMPONENT
 const UpcomingEventsScreen = () => {
   const [eventsData, setEventsData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [regdMobileNo, setRegdMobileNo] = useState(null);
-  const [userEmail, setUserEmail] = useState(null);
+  const [userEmail, setUserEmail] = useState('');
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
 
   const [userRole, setUserRole] = useState('user');
-const [isAdmin, setIsAdmin] = useState(false);
-const [isLoggedIn, setIsLoggedIn] = useState(false);
-const [loggedInEmail, setLoggedInEmail] = useState('');
-const [ownerEmail, setOwnerEmail] = useState('');
-const [addModalVisible, setAddModalVisible] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [loggedInEmail, setLoggedInEmail] = useState('');
+  const [ownerEmail, setOwnerEmail] = useState('');
+  const [addModalVisible, setAddModalVisible] = useState(false);
 
-const checkUserRoleAndPermissions = async () => {
-  try {
-    console.log('🔍 === CHECKING USER ROLE AND PERMISSIONS ===');
+  const checkUserRoleAndPermissions = async () => {
+    try {
+      console.log('🔍 === CHECKING USER ROLE AND PERMISSIONS ===');
 
-    // Use getCurrentUserRole from App.js
-    const currentUserInfo = await getCurrentUserRole();
+      const currentUserInfo = (await getCurrentUserRole()) || {};
 
-    console.log('User role information:', {
-      userRole: currentUserInfo.userRole,
-      isAdmin: currentUserInfo.isAdmin,
-      isLoggedIn: currentUserInfo.isLoggedIn,
-    });
+      setUserRole(currentUserInfo.userRole || 'user');
+      setIsAdmin(!!currentUserInfo.isAdmin);
+      setIsLoggedIn(!!currentUserInfo.isLoggedIn);
+      setLoggedInEmail(currentUserInfo.loggedin_email || '');
+      setOwnerEmail(currentUserInfo.owner_emailid || '');
 
-    // Update state with user information
-    setUserRole(currentUserInfo.userRole);
-    setIsAdmin(currentUserInfo.isAdmin);
-    setIsLoggedIn(currentUserInfo.isLoggedIn);
-    setLoggedInEmail(currentUserInfo.loggedin_email);
-    setOwnerEmail(currentUserInfo.owner_emailid);
+      const adminCheck = (await checkIfCurrentUserIsAdmin()) || {};
 
-    // Additional check using checkIfCurrentUserIsAdmin
-    const adminCheck = await checkIfCurrentUserIsAdmin();
+      // Use the most restrictive check
+      const finalAdminStatus = !!currentUserInfo.isAdmin && !!adminCheck.isAdmin;
+      setIsAdmin(finalAdminStatus);
 
-    console.log('Admin status verification:', {
-      isAdminFromRole: currentUserInfo.isAdmin,
-      isAdminFromCheck: adminCheck.isAdmin,
-      reason: adminCheck.reason
-    });
-
-    // Use the most restrictive check
-    const finalAdminStatus = currentUserInfo.isAdmin && adminCheck.isAdmin;
-    setIsAdmin(finalAdminStatus);
-
-    if (finalAdminStatus) {
-      console.log('👑 ADMIN ACCESS GRANTED - Edit features enabled');
-    } else {
-      console.log('👤 USER ACCESS - Read-only mode');
+      console.log(finalAdminStatus
+        ? '👑 ADMIN ACCESS GRANTED - Edit features enabled'
+        : '👤 USER ACCESS - Read-only mode');
+    } catch (error) {
+      console.error('❌ Error checking user permissions', error);
+      setUserRole('user');
+      setIsAdmin(false);
+      setIsLoggedIn(false);
     }
-
-  } catch (error) {
-    console.error('❌ Error checking user permissions', error);
-    // Default to user role on error
-    setUserRole('user');
-    setIsAdmin(false);
-    setIsLoggedIn(false);
-  }
-};
-
- useEffect(() => {
-  const initialize = async () => {
-    await checkUserRoleAndPermissions(); // Check role first
-    await initializeUserData();
   };
-  initialize();
-}, []);
 
   useEffect(() => {
-    if (regdMobileNo && userEmail) {
+    const initialize = async () => {
+      await checkUserRoleAndPermissions();
+      await initializeUserData();
+    };
+    initialize();
+  }, []);
+
+  // ✅ Only the owner mobile is needed to load events (email is optional)
+  useEffect(() => {
+    if (regdMobileNo) {
       fetchEventsData();
     }
   }, [regdMobileNo, userEmail]);
 
-const initializeUserData = async () => {
-  try {
-    console.log('🔍 === INITIALIZING USER DATA FOR UPCOMING EVENTS ===');
-    
-    // ✅ GET FRESH USER INFO (SAME AS PASSWORD CHANGE)
-    const currentUserInfo = await getCurrentUserRole();
-    const freshEmail = currentUserInfo.loggedin_email || 
-                       currentUserInfo.email || 
-                       currentUserInfo.user_email_id || 
-                       '';
-    const freshMobile = currentUserInfo.mobile || 
-                        currentUserInfo.regdMobileNo || 
-                        currentUserInfo.leader_regd_mobile_no || 
-                        '';
-    
-    console.log('✅ Fresh credentials from getCurrentUserRole:', {
-      email: freshEmail,
-      mobile: freshMobile
-    });
+  const initializeUserData = async () => {
+    try {
+      const mobileNo = await getOwnerMobile();
+      const email = await getFreshEmail(); // may be '' when not logged in
 
-    let loggedInEmail = freshEmail;
-    let mobileNo = freshMobile;
-    
-    // STEP 1: Fallback - Get from AsyncStorage if getCurrentUserRole didn't work
-    if (!loggedInEmail || !mobileNo) {
-      console.log('⚠️ getCurrentUserRole incomplete, checking AsyncStorage...');
-      
-      if (!loggedInEmail) {
-        loggedInEmail = await AsyncStorage.getItem('userEmail') || 
-                        await AsyncStorage.getItem('user_email_id') ||
-                        await EncryptedStorage.getItem('LOGGED_IN_EMAIL') ||
-                        '';
+      console.log('📱 Owner Mobile:', mobileNo);
+      console.log('📧 Logged-in Email:', email || '(not logged in)');
+
+      // ✅ No popup for missing email - guests can view events
+      if (!mobileNo) {
+        setError('Unable to load events. Please try again later.');
+        return;
       }
-      
-      const userData = await AsyncStorage.getItem('userData');
-      
-      if (userData) {
-        try {
-          const parsedUserData = JSON.parse(userData);
-          
-          if (!mobileNo) {
-            mobileNo = parsedUserData.mobile || 
-                      parsedUserData.mobileNo || 
-                      parsedUserData.mobile_no ||
-                      parsedUserData.client_mobile ||
-                      parsedUserData.phone ||
-                      parsedUserData.regdMobileNo ||
-                      '';
-          }
-          
-          if (!loggedInEmail) {
-            loggedInEmail = parsedUserData.email ||
-                           parsedUserData.emailid ||
-                           parsedUserData.user_email_id ||
-                           parsedUserData.email_id ||
-                           parsedUserData.user_email ||
-                           '';
-          }
-          
-          console.log('📋 User data found:', {
-            email: loggedInEmail,
-            mobile: mobileNo
-          });
-        } catch (parseError) {
-          console.error('❌ Error parsing userData:', parseError);
-        }
-      }
-    }
-    
-    // STEP 2: Final fallback to AppOwnerInfo
-    if (!loggedInEmail || !mobileNo) {
-      console.log('⚠️ Still incomplete, checking AppOwnerInfo...');
-      
-      const appOwnerInfoStr = await EncryptedStorage.getItem('AppOwnerInfo');
-      if (appOwnerInfoStr) {
-        try {
-          const appOwnerInfo = JSON.parse(appOwnerInfoStr);
-          console.log('📋 AppOwnerInfo keys:', Object.keys(appOwnerInfo));
-          
-          if (!loggedInEmail) {
-            loggedInEmail = appOwnerInfo.emailid || 
-                           appOwnerInfo.email || 
-                           appOwnerInfo.user_email_id ||
-                           appOwnerInfo.email_id ||
-                           appOwnerInfo.user_email ||
-                           '';
-          }
-          
-          if (!mobileNo) {
-            mobileNo = appOwnerInfo.client_mobile || 
-                      appOwnerInfo.mobile_no || 
-                      appOwnerInfo.mobile ||
-                      appOwnerInfo.regdMobileNo ||
-                      appOwnerInfo.leader_regd_mobile_no ||
-                      '';
-          }
-        } catch (parseError) {
-          console.error('❌ Error parsing AppOwnerInfo:', parseError);
-        }
-      }
-    }
 
-    console.log('📧 Final Email:', loggedInEmail);
-    console.log('📱 Final Mobile:', mobileNo);
-
-    // Validate we have both values
-    if (!loggedInEmail || !mobileNo) {
-      console.error('❌ Missing credentials after all attempts');
-      Alert.alert(
-        'Error', 
-        'Unable to retrieve your account credentials. Please log out and log in again.\n\n' +
-        `Email found: ${loggedInEmail || 'No'}\n` +
-        `Mobile found: ${mobileNo || 'No'}`
-      );
-      return;
+      setUserEmail(email);
+      setRegdMobileNo(mobileNo);
+    } catch (error) {
+      console.error('❌ Error initializing user data:', error);
+      setError('Failed to load user information. Please restart the app.');
     }
-
-    setRegdMobileNo(mobileNo);
-    setUserEmail(loggedInEmail);
-    
-  } catch (error) {
-    console.error('❌ Error initializing user data:', error);
-    Alert.alert('Error', 'Failed to load user information. Please restart the app.');
-  }
-};
+  };
 
   const fetchEventsData = async () => {
     setLoading(true);
     setError(null);
-    
+
     try {
       const baseUrl = await ConfigService.getBaseUrl();
-      const apiUrl = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodeURIComponent(userEmail)}&media_type=UE`;
-      
+      const freshEmail = await getFreshEmail(); // '' is OK for read-only
+
+      const apiUrl =
+        `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${regdMobileNo}` +
+        `&user_email_id=${encodeURIComponent(freshEmail)}&media_type=UE`;
+
+      console.log('🔗 UE API URL:', apiUrl);
+
       const result = await ApiService.authGet(apiUrl);
+      console.log('📦 UE response:', JSON.stringify(result));
 
       if (result.success && result.data) {
         let items = [];
-        
-        if (Array.isArray(result.data)) {
-          items = result.data;
-        } else if (result.data.media_items) {
-          items = result.data.media_items;
-        } else if (result.data.items) {
-          items = result.data.items;
-        }
-
+        if (Array.isArray(result.data)) items = result.data;
+        else if (result.data.media_items) items = result.data.media_items;
+        else if (result.data.items) items = result.data.items;
         setEventsData(items);
       } else {
         setEventsData([]);
       }
-
     } catch (err) {
       console.error('Error fetching events data:', err);
       setError(err.message || 'Failed to load upcoming events');
-      Alert.alert('Error', 'Failed to load upcoming events. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -1042,10 +826,17 @@ const initializeUserData = async () => {
     try {
       const baseUrl = await ConfigService.getBaseUrl();
       const apiUrl = `${baseUrl}/api/mediacorner`;
+      const freshEmail = await getFreshEmail();
+
+      // ✅ Write action requires login
+      if (!freshEmail || !regdMobileNo) {
+        Alert.alert('Error', LOGIN_REQUIRED_MSG);
+        return;
+      }
 
       const formData = new FormData();
       formData.append('leader_regd_mobile_no', regdMobileNo);
-      formData.append('user_email_id', userEmail);
+      formData.append('user_email_id', freshEmail);
       formData.append('media_header', updatedData.media_header);
       formData.append('media_narration', updatedData.media_narration);
       formData.append('media_url', updatedData.media_url);
@@ -1058,12 +849,7 @@ const initializeUserData = async () => {
         const fileType = fileName.endsWith('.jpg') || fileName.endsWith('.jpeg')
           ? 'image/jpeg'
           : 'image/png';
-
-        formData.append('media_file', {
-          uri: fileUri,
-          name: fileName,
-          type: fileType,
-        });
+        formData.append('media_file', { uri: fileUri, name: fileName, type: fileType });
       } else {
         formData.append('media_file', null);
       }
@@ -1087,8 +873,18 @@ const initializeUserData = async () => {
   const handleDelete = async (item) => {
     try {
       const baseUrl = await ConfigService.getBaseUrl();
-      const apiUrl = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodeURIComponent(userEmail)}&id=${item._id || item.id}`;
-      
+      const freshEmail = await getFreshEmail();
+
+      // ✅ Write action requires login
+      if (!freshEmail || !regdMobileNo) {
+        Alert.alert('Error', LOGIN_REQUIRED_MSG);
+        return;
+      }
+
+      const apiUrl =
+        `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${regdMobileNo}` +
+        `&user_email_id=${encodeURIComponent(freshEmail)}&id=${item._id || item.id}`;
+
       const result = await ApiService.authDelete(apiUrl);
 
       if (result.success) {
@@ -1104,13 +900,13 @@ const initializeUserData = async () => {
   };
 
   const handleAddNew = () => {
-  setAddModalVisible(true);
-};
+    setAddModalVisible(true);
+  };
 
-const handleAddSuccess = () => {
-  setAddModalVisible(false);
-  fetchEventsData();
-};
+  const handleAddSuccess = () => {
+    setAddModalVisible(false);
+    fetchEventsData();
+  };
 
   if (loading) {
     return (
@@ -1125,9 +921,12 @@ const handleAddSuccess = () => {
     return (
       <View style={styles.errorContainer}>
         <Text style={styles.errorText}>{error}</Text>
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.retryButton}
-          onPress={fetchEventsData}
+          onPress={() => {
+            if (regdMobileNo) fetchEventsData();
+            else initializeUserData();
+          }}
         >
           <Text style={styles.retryText}>Retry</Text>
         </TouchableOpacity>
@@ -1158,13 +957,11 @@ const handleAddSuccess = () => {
         )}
       </ScrollView>
 
-      {/* Add FAB for admin */}
-      <AddEventFAB 
+      <AddEventFAB
         visible={isAdmin}
         onPress={handleAddNew}
       />
 
-      {/* Edit Modal */}
       <EditEventModal
         visible={editModalVisible}
         item={selectedItem}
@@ -1175,11 +972,8 @@ const handleAddSuccess = () => {
         onSave={handleSave}
       />
 
-      {/* Add Modal */}
       <AddEventModal
         visible={addModalVisible}
-        regdMobileNo={regdMobileNo}
-        userEmail={userEmail}
         onClose={() => setAddModalVisible(false)}
         onSave={handleAddSuccess}
       />
@@ -1193,7 +987,7 @@ const styles = StyleSheet.create({
     paddingVertical: 20,
     paddingHorizontal: 15,
   },
-  
+
   // Loading & Error States
   loadingContainer: {
     flex: 1,
@@ -1276,7 +1070,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#7f8c8d',
   },
-  
+
   // Action Button
   actionButton: {
     backgroundColor: 'rgba(52, 73, 94, 0.1)',
@@ -1293,7 +1087,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     lineHeight: 20,
   },
-  
+
   // Dropdown Menu
   dropdownOverlay: {
     flex: 1,
@@ -1336,7 +1130,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ecf0f1',
     marginHorizontal: 8,
   },
-  
+
   // Image Styles
   eventImage: {
     width: '100%',
@@ -1358,7 +1152,7 @@ const styles = StyleSheet.create({
     color: '#c62828',
     fontSize: 14,
   },
-  
+
   eventDescription: {
     fontSize: 14,
     color: '#34495e',
@@ -1481,99 +1275,100 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
   },
-  // Add these styles inside your StyleSheet.create({ ... })
 
-imagePickerButton: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  justifyContent: 'center',
-  backgroundColor: '#f0f4f8',
-  padding: 15,
-  borderRadius: 8,
-  borderWidth: 2,
-  borderColor: '#f56c3aff',
-  borderStyle: 'dashed',
-  marginBottom: 15,
-},
-imagePickerIcon: {
-  fontSize: 24,
-  marginRight: 10,
-},
-imagePickerText: {
-  color: '#f56c3aff',
-  fontSize: 16,
-  fontWeight: '600',
-},
-selectedImagePreview: {
-  alignItems: 'center',
-  marginTop: 10,
-  marginBottom: 15,
-  backgroundColor: '#f8f9fa',
-  padding: 15,
-  borderRadius: 8,
-},
-previewImage: {
-  width: 150,
-  height: 150,
-  borderRadius: 8,
-  marginBottom: 10,
-  borderWidth: 2,
-  borderColor: '#f56c3aff',
-},
-imageInfoText: {
-  fontSize: 12,
-  color: '#7f8c8d',
-  marginBottom: 10,
-  textAlign: 'center',
-},
-removeImageButton: {
-  backgroundColor: '#e74c3c',
-  paddingHorizontal: 15,
-  paddingVertical: 8,
-  borderRadius: 6,
-  marginTop: 5,
-},
-removeImageText: {
-  color: '#fff',
-  fontSize: 14,
-  fontWeight: '600',
-},
-currentImageInfo: {
-  backgroundColor: '#e8f5e9',
-  padding: 12,
-  borderRadius: 8,
-  marginTop: 10,
-  borderLeftWidth: 3,
-  borderLeftColor: '#4caf50',
-},
-currentImageText: {
-  fontSize: 12,
-  color: '#2e7d32',
-  fontStyle: 'italic',
-},
-// Add to existing styles
-fab: {
-  position: 'absolute',
-  right: 20,
-  bottom: 20,
-  width: 60,
-  height: 60,
-  borderRadius: 30,
-  backgroundColor: '#f56c3aff',
-  justifyContent: 'center',
-  alignItems: 'center',
-  elevation: 8,
-  shadowColor: '#000',
-  shadowOffset: { width: 0, height: 4 },
-  shadowOpacity: 0.3,
-  shadowRadius: 8,
-},
-fabIcon: {
-  fontSize: 32,
-  color: '#fff',
-  fontWeight: 'bold',
-  lineHeight: 32,
-},
+  // Image picker styles
+  imagePickerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f0f4f8',
+    padding: 15,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: '#f56c3aff',
+    borderStyle: 'dashed',
+    marginBottom: 15,
+  },
+  imagePickerIcon: {
+    fontSize: 24,
+    marginRight: 10,
+  },
+  imagePickerText: {
+    color: '#f56c3aff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  selectedImagePreview: {
+    alignItems: 'center',
+    marginTop: 10,
+    marginBottom: 15,
+    backgroundColor: '#f8f9fa',
+    padding: 15,
+    borderRadius: 8,
+  },
+  previewImage: {
+    width: 150,
+    height: 150,
+    borderRadius: 8,
+    marginBottom: 10,
+    borderWidth: 2,
+    borderColor: '#f56c3aff',
+  },
+  imageInfoText: {
+    fontSize: 12,
+    color: '#7f8c8d',
+    marginBottom: 10,
+    textAlign: 'center',
+  },
+  removeImageButton: {
+    backgroundColor: '#e74c3c',
+    paddingHorizontal: 15,
+    paddingVertical: 8,
+    borderRadius: 6,
+    marginTop: 5,
+  },
+  removeImageText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  currentImageInfo: {
+    backgroundColor: '#e8f5e9',
+    padding: 12,
+    borderRadius: 8,
+    marginTop: 10,
+    borderLeftWidth: 3,
+    borderLeftColor: '#4caf50',
+  },
+  currentImageText: {
+    fontSize: 12,
+    color: '#2e7d32',
+    fontStyle: 'italic',
+  },
+
+  // FAB
+  fab: {
+    position: 'absolute',
+    right: 20,
+    bottom: 20,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#f56c3aff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+  },
+  fabIcon: {
+    fontSize: 32,
+    color: '#fff',
+    fontWeight: 'bold',
+    lineHeight: 32,
+  },
 });
 
 export default UpcomingEventsScreen;

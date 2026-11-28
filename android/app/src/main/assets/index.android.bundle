@@ -199771,6 +199771,8 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
   function _interopRequireWildcard(e, t) { if ("function" == typeof WeakMap) var r = new WeakMap(), n = new WeakMap(); return (_interopRequireWildcard = function _interopRequireWildcard(e, t) { if (!t && e && e.__esModule) return e; var o, i, f = { __proto__: null, default: e }; if (null === e || "object" != typeof e && "function" != typeof e) return f; if (o = t ? n : r) { if (o.has(e)) return o.get(e); o.set(e, f); } for (var _t in e) "default" !== _t && {}.hasOwnProperty.call(e, _t) && ((i = (o = Object.defineProperty) && Object.getOwnPropertyDescriptor(e, _t)) && (i.get || i.set) ? o(f, _t, i) : f[_t] = e[_t]); return f; })(e, t); }
   var _Dimensions$get = _reactNative.Dimensions.get('window'),
     width = _Dimensions$get.width;
+  var LOGIN_REQUIRED_MSG = 'Please log in to perform this action.';
+
   // Owner (leader) mobile - NOT the logged-in user's own mobile
   var getOwnerMobile = /*#__PURE__*/function () {
     var _ref = (0, _asyncToGenerator2.default)(function* () {
@@ -199794,12 +199796,18 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
     };
   }();
 
-  // Logged-in user's email, always fresh
+  // Logged-in user's email, always fresh.
+  // ✅ Returns '' (never throws) when nobody is logged in.
   var getFreshEmail = /*#__PURE__*/function () {
     var _ref2 = (0, _asyncToGenerator2.default)(function* () {
-      var cu = yield (0, _$$_REQUIRE(_dependencyMap[10], "../../App").getCurrentUserRole)();
-      var email = cu.loggedin_email || cu.email || cu.user_email_id || (yield _asyncStorage.default.getItem('userEmail')) || (yield _reactNativeEncryptedStorage.default.getItem('LOGGED_IN_EMAIL')) || '';
-      return String(email).trim().toLowerCase();
+      try {
+        var cu = (yield (0, _$$_REQUIRE(_dependencyMap[10], "../../App").getCurrentUserRole)()) || {};
+        var email = cu.loggedin_email || cu.email || cu.user_email_id || (yield _asyncStorage.default.getItem('userEmail')) || (yield _reactNativeEncryptedStorage.default.getItem('LOGGED_IN_EMAIL')) || '';
+        return String(email).trim().toLowerCase();
+      } catch (e) {
+        console.error('Error getting fresh email:', e);
+        return '';
+      }
     });
     return function getFreshEmail() {
       return _ref2.apply(this, arguments);
@@ -199857,13 +199865,12 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
       })
     });
   };
-  // Add Media Modal Component
+
+  // Add Event Modal Component
   var AddEventModal = function AddEventModal(_ref4) {
     var visible = _ref4.visible,
       onClose = _ref4.onClose,
-      onSave = _ref4.onSave,
-      regdMobileNo = _ref4.regdMobileNo,
-      userEmail = _ref4.userEmail;
+      onSave = _ref4.onSave;
     var _useState = (0, _react.useState)(''),
       _useState2 = (0, _slicedToArray2.default)(_useState, 2),
       header = _useState2[0],
@@ -199886,7 +199893,6 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
       setSaving = _useState0[1];
     (0, _react.useEffect)(function () {
       if (visible) {
-        // Reset form when modal opens
         setHeader('');
         setNarration('');
         setUrl('');
@@ -199927,8 +199933,10 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
           var loggedInEmail = yield getFreshEmail();
           console.log('📱 Owner Mobile:', mobileNo);
           console.log('📧 Email:', loggedInEmail);
+
+          // ✅ Credentials are only required for write actions
           if (!loggedInEmail || !mobileNo) {
-            _reactNative.Alert.alert('Error', 'Unable to retrieve your account credentials. Please log out and log in again.');
+            _reactNative.Alert.alert('Error', LOGIN_REQUIRED_MSG);
             return;
           }
           var baseUrl = yield _ConfigService.default.getBaseUrl();
@@ -200082,7 +200090,7 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
       })
     });
   };
-  // ✅ Edit Modal Component
+
   // ✅ Edit Modal Component with Image Upload
   var EditEventModal = function EditEventModal(_ref6) {
     var visible = _ref6.visible,
@@ -200104,7 +200112,7 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
     var _useState15 = (0, _react.useState)(null),
       _useState16 = (0, _slicedToArray2.default)(_useState15, 2),
       selectedImage = _useState16[0],
-      setSelectedImage = _useState16[1]; // ✅ NEW
+      setSelectedImage = _useState16[1];
     var _useState17 = (0, _react.useState)(false),
       _useState18 = (0, _slicedToArray2.default)(_useState17, 2),
       saving = _useState18[0],
@@ -200114,11 +200122,9 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
         setHeader(item.media_header || '');
         setNarration(item.media_narration || '');
         setUrl(item.media_url || '');
-        setSelectedImage(null); // ✅ Reset image on new item
+        setSelectedImage(null);
       }
     }, [item]);
-
-    // ✅ NEW: Image picker handler
     var handlePickImage = function handlePickImage() {
       var options = {
         mediaType: 'photo',
@@ -200151,7 +200157,7 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
             media_narration: narration,
             media_url: url,
             media_type: 'UE',
-            media_file: selectedImage // ✅ Include selected image
+            media_file: selectedImage
           });
           onClose();
         } catch (error) {
@@ -200320,67 +200326,43 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
           if (!item.media_file) return;
           setImageLoading(true);
           try {
-            // ✅ Normalize the media URL
             var mediaUrl = item.media_file;
-
-            // If it's already a full URL, normalize it
             if (mediaUrl.startsWith('http://') || mediaUrl.startsWith('https://')) {
-              // Remove port from ngrok URLs
               if (mediaUrl.includes('ngrok-free.app:')) {
                 mediaUrl = mediaUrl.replace(/:(\d+)\//, '/');
-                console.log('🔧 Fixed ngrok URL (removed port):', mediaUrl);
               }
-
-              // Replace localhost with ngrok
-              if (mediaUrl.includes('localhost:5000') || mediaUrl.includes('localhost:')) {
+              if (mediaUrl.includes('localhost:')) {
                 var baseUrl = yield _ConfigService.default.getBaseUrl();
                 mediaUrl = mediaUrl.replace(/http:\/\/localhost:\d+/, baseUrl);
-                console.log('🔧 Replaced localhost with ngrok:', mediaUrl);
               }
             } else {
-              // For relative paths, construct full URL
               var _baseUrl = yield _ConfigService.default.getBaseUrl();
-              var cleanMediaFile = mediaUrl.replace(/^[\\\/]+/, '');
+              var cleanMediaFile = mediaUrl.replace(/^[\\\/]+/, '').replace(/\\/g, '/');
               var encodedMediaFile = encodeURIComponent(cleanMediaFile);
-              var encodedEmail = encodeURIComponent(userEmail);
+              // ✅ userEmail may be empty when not logged in - that's fine
+              var encodedEmail = encodeURIComponent(userEmail || '');
               mediaUrl = `${_baseUrl}/api/mediacorner/asset/?leader_regd_mobile_no=${regdMobileNo}&user_email_id=${encodedEmail}&media_file=${encodedMediaFile}`;
             }
             console.log('🔑 Fetching image from:', mediaUrl);
-
-            // Get authentication credentials
             var appKey = yield _reactNativeEncryptedStorage.default.getItem('APP_KEY');
-            var accessToken = (yield _asyncStorage.default.getItem('jwt_token')) || (yield _asyncStorage.default.getItem('userAccessToken')) || (yield _reactNativeEncryptedStorage.default.getItem('ACCESS_TOKEN')) || '';
-
-            // Fetch with proper headers
+            // ✅ Try every known token location (same as Media Corner + fallbacks)
+            var accessToken = (yield _reactNativeEncryptedStorage.default.getItem('accessToken')) || (yield _asyncStorage.default.getItem('jwt_token')) || (yield _asyncStorage.default.getItem('userAccessToken')) || (yield _reactNativeEncryptedStorage.default.getItem('ACCESS_TOKEN')) || '';
             var response = yield fetch(mediaUrl, {
               method: 'GET',
               headers: {
                 'x-app-key': appKey || '',
                 'Authorization': `Bearer ${accessToken || ''}`,
                 'ngrok-skip-browser-warning': 'true',
-                // ✅ Critical for ngrok
                 'Accept': 'image/*'
               }
             });
-            console.log('📡 Response status:', response.status);
             if (!response.ok) {
-              var errorText = yield response.text();
-              console.error('❌ Response error:', errorText.substring(0, 200));
               throw new Error(`HTTP ${response.status}: ${response.statusText}`);
             }
-
-            // Convert to blob
             var blob = yield response.blob();
-            console.log('📦 Image blob size:', blob.size, 'bytes');
-            console.log('📦 Image blob type:', blob.type);
-
-            // Convert blob to base64
             var reader = new FileReader();
             reader.onloadend = function () {
-              if (mounted) {
-                console.log('✅ Image loaded as base64');
-                setImageUri(reader.result);
-              }
+              if (mounted) setImageUri(reader.result);
             };
             reader.onerror = function (error) {
               console.error('❌ FileReader error:', error);
@@ -200389,7 +200371,6 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
             reader.readAsDataURL(blob);
           } catch (error) {
             console.error('❌ Error loading image:', error);
-            console.error('❌ Details:', error.message);
             if (mounted) setImageUri(null);
           } finally {
             if (mounted) setImageLoading(false);
@@ -200516,6 +200497,7 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
       })
     });
   };
+
   // ✅ MAIN COMPONENT
   var UpcomingEventsScreen = function UpcomingEventsScreen() {
     var _useState27 = (0, _react.useState)([]),
@@ -200534,7 +200516,7 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
       _useState34 = (0, _slicedToArray2.default)(_useState33, 2),
       regdMobileNo = _useState34[0],
       setRegdMobileNo = _useState34[1];
-    var _useState35 = (0, _react.useState)(null),
+    var _useState35 = (0, _react.useState)(''),
       _useState36 = (0, _slicedToArray2.default)(_useState35, 2),
       userEmail = _useState36[0],
       setUserEmail = _useState36[1];
@@ -200574,41 +200556,20 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
       var _ref1 = (0, _asyncToGenerator2.default)(function* () {
         try {
           console.log('🔍 === CHECKING USER ROLE AND PERMISSIONS ===');
-
-          // Use getCurrentUserRole from App.js
-          var currentUserInfo = yield (0, _$$_REQUIRE(_dependencyMap[10], "../../App").getCurrentUserRole)();
-          console.log('User role information:', {
-            userRole: currentUserInfo.userRole,
-            isAdmin: currentUserInfo.isAdmin,
-            isLoggedIn: currentUserInfo.isLoggedIn
-          });
-
-          // Update state with user information
-          setUserRole(currentUserInfo.userRole);
-          setIsAdmin(currentUserInfo.isAdmin);
-          setIsLoggedIn(currentUserInfo.isLoggedIn);
-          setLoggedInEmail(currentUserInfo.loggedin_email);
-          setOwnerEmail(currentUserInfo.owner_emailid);
-
-          // Additional check using checkIfCurrentUserIsAdmin
-          var adminCheck = yield (0, _$$_REQUIRE(_dependencyMap[10], "../../App").checkIfCurrentUserIsAdmin)();
-          console.log('Admin status verification:', {
-            isAdminFromRole: currentUserInfo.isAdmin,
-            isAdminFromCheck: adminCheck.isAdmin,
-            reason: adminCheck.reason
-          });
+          var currentUserInfo = (yield (0, _$$_REQUIRE(_dependencyMap[10], "../../App").getCurrentUserRole)()) || {};
+          setUserRole(currentUserInfo.userRole || 'user');
+          setIsAdmin(!!currentUserInfo.isAdmin);
+          setIsLoggedIn(!!currentUserInfo.isLoggedIn);
+          setLoggedInEmail(currentUserInfo.loggedin_email || '');
+          setOwnerEmail(currentUserInfo.owner_emailid || '');
+          var adminCheck = (yield (0, _$$_REQUIRE(_dependencyMap[10], "../../App").checkIfCurrentUserIsAdmin)()) || {};
 
           // Use the most restrictive check
-          var finalAdminStatus = currentUserInfo.isAdmin && adminCheck.isAdmin;
+          var finalAdminStatus = !!currentUserInfo.isAdmin && !!adminCheck.isAdmin;
           setIsAdmin(finalAdminStatus);
-          if (finalAdminStatus) {
-            console.log('👑 ADMIN ACCESS GRANTED - Edit features enabled');
-          } else {
-            console.log('👤 USER ACCESS - Read-only mode');
-          }
+          console.log(finalAdminStatus ? '👑 ADMIN ACCESS GRANTED - Edit features enabled' : '👤 USER ACCESS - Read-only mode');
         } catch (error) {
           console.error('❌ Error checking user permissions', error);
-          // Default to user role on error
           setUserRole('user');
           setIsAdmin(false);
           setIsLoggedIn(false);
@@ -200621,7 +200582,7 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
     (0, _react.useEffect)(function () {
       var initialize = /*#__PURE__*/function () {
         var _ref10 = (0, _asyncToGenerator2.default)(function* () {
-          yield checkUserRoleAndPermissions(); // Check role first
+          yield checkUserRoleAndPermissions();
           yield initializeUserData();
         });
         return function initialize() {
@@ -200630,8 +200591,10 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
       }();
       initialize();
     }, []);
+
+    // ✅ Only the owner mobile is needed to load events (email is optional)
     (0, _react.useEffect)(function () {
-      if (regdMobileNo && userEmail) {
+      if (regdMobileNo) {
         fetchEventsData();
       }
     }, [regdMobileNo, userEmail]);
@@ -200639,18 +200602,21 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
       var _ref11 = (0, _asyncToGenerator2.default)(function* () {
         try {
           var mobileNo = yield getOwnerMobile();
-          var email = yield getFreshEmail();
+          var email = yield getFreshEmail(); // may be '' when not logged in
+
           console.log('📱 Owner Mobile:', mobileNo);
-          console.log('📧 Logged-in Email:', email);
-          if (!email || !mobileNo) {
-            _reactNative.Alert.alert('Error', 'Unable to retrieve your account credentials. Please log out and log in again.\n\n' + `Email found: ${email || 'No'}\n` + `Mobile found: ${mobileNo || 'No'}`);
+          console.log('📧 Logged-in Email:', email || '(not logged in)');
+
+          // ✅ No popup for missing email - guests can view events
+          if (!mobileNo) {
+            setError('Unable to load events. Please try again later.');
             return;
           }
-          setRegdMobileNo(mobileNo);
           setUserEmail(email);
+          setRegdMobileNo(mobileNo);
         } catch (error) {
           console.error('❌ Error initializing user data:', error);
-          _reactNative.Alert.alert('Error', 'Failed to load user information. Please restart the app.');
+          setError('Failed to load user information. Please restart the app.');
         }
       });
       return function initializeUserData() {
@@ -200663,7 +200629,8 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
         setError(null);
         try {
           var baseUrl = yield _ConfigService.default.getBaseUrl();
-          var freshEmail = yield getFreshEmail();
+          var freshEmail = yield getFreshEmail(); // '' is OK for read-only
+
           var apiUrl = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${regdMobileNo}` + `&user_email_id=${encodeURIComponent(freshEmail)}&media_type=UE`;
           console.log('🔗 UE API URL:', apiUrl);
           var result = yield _ApiService.default.authGet(apiUrl);
@@ -200678,7 +200645,6 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
         } catch (err) {
           console.error('Error fetching events data:', err);
           setError(err.message || 'Failed to load upcoming events');
-          _reactNative.Alert.alert('Error', 'Failed to load upcoming events. Please try again.');
         } finally {
           setLoading(false);
         }
@@ -200697,6 +200663,12 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
           var baseUrl = yield _ConfigService.default.getBaseUrl();
           var apiUrl = `${baseUrl}/api/mediacorner`;
           var freshEmail = yield getFreshEmail();
+
+          // ✅ Write action requires login
+          if (!freshEmail || !regdMobileNo) {
+            _reactNative.Alert.alert('Error', LOGIN_REQUIRED_MSG);
+            return;
+          }
           var formData = new FormData();
           formData.append('leader_regd_mobile_no', regdMobileNo);
           formData.append('user_email_id', freshEmail);
@@ -200740,6 +200712,12 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
         try {
           var baseUrl = yield _ConfigService.default.getBaseUrl();
           var freshEmail = yield getFreshEmail();
+
+          // ✅ Write action requires login
+          if (!freshEmail || !regdMobileNo) {
+            _reactNative.Alert.alert('Error', LOGIN_REQUIRED_MSG);
+            return;
+          }
           var apiUrl = `${baseUrl}/api/mediacorner/?leader_regd_mobile_no=${regdMobileNo}` + `&user_email_id=${encodeURIComponent(freshEmail)}&id=${item._id || item.id}`;
           var result = yield _ApiService.default.authDelete(apiUrl);
           if (result.success) {
@@ -200784,7 +200762,9 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
           children: error
         }), /*#__PURE__*/(0, _jsxRuntime.jsx)(_reactNative.TouchableOpacity, {
           style: styles.retryButton,
-          onPress: fetchEventsData,
+          onPress: function onPress() {
+            if (regdMobileNo) fetchEventsData();else initializeUserData();
+          },
           children: /*#__PURE__*/(0, _jsxRuntime.jsx)(_reactNative.Text, {
             style: styles.retryText,
             children: "Retry"
@@ -200825,8 +200805,6 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
         onSave: handleSave
       }), /*#__PURE__*/(0, _jsxRuntime.jsx)(AddEventModal, {
         visible: addModalVisible,
-        regdMobileNo: regdMobileNo,
-        userEmail: userEmail,
         onClose: function onClose() {
           return setAddModalVisible(false);
         },
@@ -201133,8 +201111,7 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
       fontSize: 16,
       fontWeight: 'bold'
     },
-    // Add these styles inside your StyleSheet.create({ ... })
-
+    // Image picker styles
     imagePickerButton: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -201203,7 +201180,7 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
       color: '#2e7d32',
       fontStyle: 'italic'
     },
-    // Add to existing styles
+    // FAB
     fab: {
       position: 'absolute',
       right: 20,
@@ -240252,10 +240229,10 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
       setSaving = _useState16[1];
     (0, _react.useEffect)(function () {
       if (item) {
-        var _item$status;
         setSubject(item.subject || '');
         setDescription(item.description || '');
-        setStatus(((_item$status = item.status) == null ? void 0 : _item$status.toLowerCase()) || 'pending');
+        var initial = (item.status || '').toLowerCase();
+        setStatus(['pending', 'in progress', 'completed', 'resolved'].includes(initial) ? initial : 'pending');
         setActionComments(item.actionComments || '');
         setUpdatedBy('');
         console.log('🎨 === MODAL INITIALIZED ===');
@@ -240266,14 +240243,6 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
     }, [item, ownerMobile, userEmail]);
     var handleSave = /*#__PURE__*/function () {
       var _ref5 = (0, _asyncToGenerator2.default)(function* () {
-        if (!subject.trim()) {
-          _reactNative.Alert.alert('Validation Error', 'Please enter a subject');
-          return;
-        }
-        if (!description.trim()) {
-          _reactNative.Alert.alert('Validation Error', 'Please enter a description');
-          return;
-        }
         if (!updatedBy.trim()) {
           _reactNative.Alert.alert('Validation Error', 'Please enter who is updating this feedback');
           return;
@@ -240285,8 +240254,6 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
         try {
           var updateData = {
             id: item.id,
-            subject: subject.trim(),
-            description: description.trim(),
             status: status,
             actionComments: actionComments.trim(),
             updatedBy: updatedBy.trim()
@@ -240330,26 +240297,24 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
             style: styles.modalContent,
             children: [/*#__PURE__*/(0, _jsxRuntime.jsx)(_TranslatableText.default, {
               style: styles.label,
-              cacheKey: "subject_label",
-              children: "Subject *"
-            }), /*#__PURE__*/(0, _jsxRuntime.jsx)(_reactNative.TextInput, {
-              style: styles.input,
-              value: subject,
-              onChangeText: setSubject,
-              placeholder: "Enter subject",
-              placeholderTextColor: "#999"
+              cacheKey: "subject_label_ro",
+              children: "Subject"
+            }), /*#__PURE__*/(0, _jsxRuntime.jsx)(_reactNative.View, {
+              style: styles.readOnlyBox,
+              children: /*#__PURE__*/(0, _jsxRuntime.jsx)(_reactNative.Text, {
+                style: styles.readOnlyText,
+                children: subject
+              })
             }), /*#__PURE__*/(0, _jsxRuntime.jsx)(_TranslatableText.default, {
               style: styles.label,
-              cacheKey: "description_label",
-              children: "Description *"
-            }), /*#__PURE__*/(0, _jsxRuntime.jsx)(_reactNative.TextInput, {
-              style: [styles.input, styles.textArea],
-              value: description,
-              onChangeText: setDescription,
-              placeholder: "Enter description",
-              placeholderTextColor: "#999",
-              multiline: true,
-              numberOfLines: 4
+              cacheKey: "description_label_ro",
+              children: "Description"
+            }), /*#__PURE__*/(0, _jsxRuntime.jsx)(_reactNative.View, {
+              style: styles.readOnlyBox,
+              children: /*#__PURE__*/(0, _jsxRuntime.jsx)(_reactNative.Text, {
+                style: styles.readOnlyText,
+                children: description
+              })
             }), /*#__PURE__*/(0, _jsxRuntime.jsx)(_TranslatableText.default, {
               style: styles.label,
               cacheKey: "status_label",
@@ -240529,6 +240494,14 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
       _useState56 = (0, _slicedToArray2.default)(_useState55, 2),
       filteredItems = _useState56[0],
       setFilteredItems = _useState56[1];
+
+    // Backend expects exactly these values (see Postman: "Update User Feedback Data by Admin")
+    var STATUS_TO_API = {
+      'pending': 'Pending',
+      'in progress': 'In Progress',
+      'completed': 'Completed',
+      'resolved': 'Resolved'
+    };
     var statusOptions = [{
       label: 'Pending',
       value: 'pending'
@@ -240550,7 +240523,8 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
     (0, _react.useEffect)(function () {
       if (isAdmin && ownerMobile && userEmail && adminActiveTab) {
         console.log('🔄 Auto-loading admin view...');
-        fetchUserFeedbacks(adminActiveTab);
+        // 'issues' tab -> API type is 'bug' (sending 'issues' returned "not found")
+        fetchUserFeedbacksByStatus(adminActiveTab === 'feedback' ? 'feedback' : 'bug', selectedStatus, true);
       }
     }, [isAdmin, ownerMobile, userEmail, adminActiveTab]);
     var initializeUserData = /*#__PURE__*/function () {
@@ -240653,7 +240627,7 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
           var apiUrl = `${baseUrl}/api/userfeedback`;
 
           // Build query params based on filter
-          var queryParams = `leader_regd_mobile_no=${ownerMobile}&user_email_id=${userEmail}`;
+          var queryParams = `leader_regd_mobile_no=${encodeURIComponent(ownerMobile)}&user_email_id=${encodeURIComponent(userEmail)}`;
           if (filterType) {
             queryParams += `&uf_type=${filterType}`;
           }
@@ -240685,6 +240659,7 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
     // Fetch user feedbacks with type and status filters
     var fetchUserFeedbacksByStatus = /*#__PURE__*/function () {
       var _ref0 = (0, _asyncToGenerator2.default)(function* (filterType, status) {
+        var silent = arguments.length > 2 && arguments[2] !== undefined ? arguments[2] : false;
         if (!ownerMobile || !userEmail) {
           _reactNative.Alert.alert('Error', 'User information not available');
           return;
@@ -240693,28 +240668,33 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
         setSubmittedItems([]);
         try {
           console.log('📥 === FETCHING USER FEEDBACKS BY STATUS ===');
-          console.log('Filter Type:', filterType);
-          console.log('Status:', status);
+          console.log('Filter Type:', filterType, '| Status:', status);
           var baseUrl = yield _ConfigService.default.getBaseUrl();
-          // ✅ CORRECT ENDPOINT - Use /fetch/ instead of /search
           var apiUrl = `${baseUrl}/api/userfeedback/fetch/`;
+          var fetchOnce = /*#__PURE__*/function () {
+            var _ref1 = (0, _asyncToGenerator2.default)(function* (statusValue) {
+              var queryParams = `leader_regd_mobile_no=${encodeURIComponent(ownerMobile)}` + `&user_email_id=${encodeURIComponent(userEmail)}` + `&uf_type=${encodeURIComponent(filterType)}` + `&uf_status=${encodeURIComponent(statusValue)}`;
+              console.log('🔗 GET', `${apiUrl}?${queryParams}`);
+              var res = yield _ApiService.default.authGet(`${apiUrl}?${queryParams}`);
+              console.log('📥 API Response for', statusValue, ':', res.status, Array.isArray(res.data) ? res.data.length : res.data);
+              return res.success && Array.isArray(res.data) ? res.data : [];
+            });
+            return function fetchOnce(_x4) {
+              return _ref1.apply(this, arguments);
+            };
+          }();
 
-          // Build query params with type and status
-          var queryParams = `leader_regd_mobile_no=${ownerMobile}&user_email_id=${userEmail}&uf_type=${filterType}&uf_status=${status}`;
-          console.log('🔗 API URL:', apiUrl);
-          console.log('📋 Query Params:', queryParams);
-          var result = yield _ApiService.default.authGet(`${apiUrl}?${queryParams}`);
-          console.log('📥 API Response:', result);
-          if (result.success && Array.isArray(result.data)) {
-            var mappedData = result.data.map(mapFeedbackItem);
-            setSubmittedItems(mappedData);
-            console.log('✅ Fetched', mappedData.length, 'items with status:', status);
-            if (mappedData.length === 0) {
-              _reactNative.Alert.alert('No Data', `No ${filterType} found with status: ${status}`);
-            }
-          } else {
-            setSubmittedItems([]);
-            console.log('ℹ️ No items found');
+          // Postman uses "Pending" / "In Progress" ...; older records may be stored in lowercase.
+          var properCase = STATUS_TO_API[(status || '').toLowerCase()] || status;
+          var rows = yield fetchOnce(properCase);
+          if (rows.length === 0 && properCase !== status) {
+            rows = yield fetchOnce(status);
+          }
+          var mappedData = rows.map(mapFeedbackItem);
+          setSubmittedItems(mappedData);
+          console.log('✅ Fetched', mappedData.length, 'items with status:', status);
+          if (mappedData.length === 0 && !silent) {
+            _reactNative.Alert.alert('No Data', `No ${filterType} found with status: ${status}`);
           }
         } catch (error) {
           console.error('❌ Error fetching feedbacks by status:', error);
@@ -240762,65 +240742,51 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
       setEditModalVisible(true);
     };
     var handleSaveFeedback = /*#__PURE__*/function () {
-      var _ref1 = (0, _asyncToGenerator2.default)(function* (updatedData) {
+      var _ref10 = (0, _asyncToGenerator2.default)(function* (updatedData) {
         try {
           console.log('📤 === UPDATING FEEDBACK ===');
           console.log('📋 Updated data received:', updatedData);
           var baseUrl = yield _ConfigService.default.getBaseUrl();
-          var apiUrl = `${baseUrl}/api/userfeedback`;
-          var accessToken = (yield _asyncStorage.default.getItem('userAccessToken')) || (yield _asyncStorage.default.getItem('jwt_token')) || (yield _reactNativeEncryptedStorage.default.getItem('ACCESS_TOKEN')) || (yield _reactNativeEncryptedStorage.default.getItem('accessToken'));
-          var appKey = yield _reactNativeEncryptedStorage.default.getItem('APP_KEY');
-          console.log('🔐 Auth check:', {
-            hasToken: !!accessToken,
-            hasAppKey: !!appKey
-          });
-          if (!accessToken || !appKey) {
-            _reactNative.Alert.alert('Authentication Error', 'Session expired. Please login again.');
-            return;
-          }
+          // Same URL as Postman (note the trailing slash)
+          var apiUrl = `${baseUrl}/api/userfeedback/`;
+
+          // Same body as Postman: no uf_subject / uf_desc, status in proper case
           var requestBody = {
             leader_regd_mobile_no: ownerMobile,
             user_email_id: userEmail,
             uf_case_no: updatedData.id,
-            uf_subject: updatedData.subject,
-            uf_desc: updatedData.description,
-            uf_status: updatedData.status,
+            uf_status: STATUS_TO_API[(updatedData.status || '').toLowerCase()] || 'Pending',
             uf_action_taken_comments: updatedData.actionComments || '',
             updated_by: updatedData.updatedBy
           };
+          console.log('📤 PUT', apiUrl);
           console.log('📤 Request Body:', requestBody);
-          var response = yield fetch(apiUrl, {
-            method: 'PUT',
-            headers: {
-              'Authorization': `Bearer ${accessToken}`,
-              'x-app-key': appKey,
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(requestBody)
-          });
-          console.log('📥 Response Status:', response.status);
-          var result = yield response.json();
-          console.log('📥 Response Body:', result);
-          var isSuccess = response.ok || result.message && result.message.toLowerCase().includes('success') || result.message && result.message.toLowerCase().includes('congrats');
-          if (isSuccess) {
+
+          // authPut adds Authorization + x-app-key + device headers and handles token refresh
+          var result = yield _ApiService.default.authPut(apiUrl, requestBody);
+          console.log('📥 Update result:', JSON.stringify(result));
+          if (result.success) {
             console.log('✅ Feedback updated successfully');
             setEditModalVisible(false);
             setSelectedFeedback(null);
             _reactNative.Alert.alert('✅ Success', 'Feedback updated successfully');
 
-            // Refresh based on current view
-            fetchUserFeedbacks(adminActiveTab === 'feedback' ? 'feedback' : 'bug');
+            // Refresh the current admin list (silent = no "No Data" popup)
+            var typeToFetch = adminActiveTab === 'feedback' ? 'feedback' : 'bug';
+            fetchUserFeedbacksByStatus(typeToFetch, selectedStatus, true);
           } else {
+            var _result$error;
             console.error('❌ Update failed:', result);
-            _reactNative.Alert.alert('Update Failed', result.message || `Server error: ${response.status}`);
+            var serverMsg = result.message || (typeof result.error === 'string' ? result.error : (_result$error = result.error) == null ? void 0 : _result$error.message) || `Server error: ${result.status}`;
+            _reactNative.Alert.alert(`Update Failed (${result.status || 'error'})`, serverMsg);
           }
         } catch (error) {
           console.error('❌ Error updating feedback:', error);
           _reactNative.Alert.alert('Network Error', error.message || 'Failed to connect to server');
         }
       });
-      return function handleSaveFeedback(_x4) {
-        return _ref1.apply(this, arguments);
+      return function handleSaveFeedback(_x5) {
+        return _ref10.apply(this, arguments);
       };
     }();
     var getStatusLabel = function getStatusLabel(status) {
@@ -240888,7 +240854,7 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
 
     // ✅ Helper function to send device info (called only for bug reports)
     var sendDeviceInfo = /*#__PURE__*/function () {
-      var _ref10 = (0, _asyncToGenerator2.default)(function* (baseUrl, ownerMobile, userEmail) {
+      var _ref11 = (0, _asyncToGenerator2.default)(function* (baseUrl, ownerMobile, userEmail) {
         try {
           console.log('📱 === SENDING DEVICE INFO FOR BUG REPORT ===');
 
@@ -240940,14 +240906,14 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
           throw error; // Re-throw to be caught by caller
         }
       });
-      return function sendDeviceInfo(_x5, _x6, _x7) {
-        return _ref10.apply(this, arguments);
+      return function sendDeviceInfo(_x6, _x7, _x8) {
+        return _ref11.apply(this, arguments);
       };
     }();
 
     // ✅ Main handleSubmit function
     var handleSubmit = /*#__PURE__*/function () {
-      var _ref11 = (0, _asyncToGenerator2.default)(function* () {
+      var _ref12 = (0, _asyncToGenerator2.default)(function* () {
         if (!validateForm()) return;
         if (!ownerMobile || !userEmail) {
           _reactNative.Alert.alert('Missing Information', 'Owner mobile or user email not found. Please try logging in again.', [{
@@ -241039,7 +241005,7 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
         }
       });
       return function handleSubmit() {
-        return _ref11.apply(this, arguments);
+        return _ref12.apply(this, arguments);
       };
     }();
     var renderAdminStatusFilter = function renderAdminStatusFilter() {
@@ -241917,7 +241883,6 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
               onPress: function onPress() {
                 setAdminActiveTab('feedback');
                 setActiveSubTab('PREVIEW');
-                fetchUserFeedbacks('feedback');
               },
               children: [/*#__PURE__*/(0, _jsxRuntime.jsx)(_TranslatableText.default, {
                 style: [styles.mainTabText, adminActiveTab === 'feedback' && styles.activeMainTabText],
@@ -241931,7 +241896,6 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
               onPress: function onPress() {
                 setAdminActiveTab('issues');
                 setActiveSubTab('PREVIEW');
-                fetchUserFeedbacks('bug');
               },
               children: [/*#__PURE__*/(0, _jsxRuntime.jsx)(_TranslatableText.default, {
                 style: [styles.mainTabText, adminActiveTab === 'issues' && styles.activeMainTabText],
@@ -242854,6 +242818,18 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
       color: '#856404',
       fontWeight: '500'
     },
+    readOnlyBox: {
+      borderWidth: 1,
+      borderColor: '#e0e0e0',
+      borderRadius: 8,
+      padding: 12,
+      backgroundColor: '#f1f3f4',
+      marginBottom: 15
+    },
+    readOnlyText: {
+      fontSize: 15,
+      color: '#2c3e50'
+    },
     // Styles referenced in JSX but previously missing
     dataInfoBar: {
       paddingVertical: 6,
@@ -242886,22 +242862,104 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
     value: true
   });
   exports.default = void 0;
-  var _asyncToGenerator2 = _interopRequireDefault(_$$_REQUIRE(_dependencyMap[1], "@babel/runtime/helpers/asyncToGenerator"));
-  var _slicedToArray2 = _interopRequireDefault(_$$_REQUIRE(_dependencyMap[2], "@babel/runtime/helpers/slicedToArray"));
+  var _slicedToArray2 = _interopRequireDefault(_$$_REQUIRE(_dependencyMap[1], "@babel/runtime/helpers/slicedToArray"));
+  var _asyncToGenerator2 = _interopRequireDefault(_$$_REQUIRE(_dependencyMap[2], "@babel/runtime/helpers/asyncToGenerator"));
   var _react = _interopRequireWildcard(_$$_REQUIRE(_dependencyMap[3], "react"));
   var _reactNative = _$$_REQUIRE(_dependencyMap[4], "react-native");
   var _MaterialIcons = _interopRequireDefault(_$$_REQUIRE(_dependencyMap[5], "react-native-vector-icons/MaterialIcons"));
   var _reactNativeEncryptedStorage = _interopRequireDefault(_$$_REQUIRE(_dependencyMap[6], "react-native-encrypted-storage"));
-  var _ConfigService = _interopRequireDefault(_$$_REQUIRE(_dependencyMap[7], "../services/ConfigService"));
-  var _ApiService = _interopRequireDefault(_$$_REQUIRE(_dependencyMap[8], "../services/ApiService"));
-  var _jsxRuntime = _$$_REQUIRE(_dependencyMap[9], "react/jsx-runtime");
+  var _asyncStorage = _interopRequireDefault(_$$_REQUIRE(_dependencyMap[7], "@react-native-async-storage/async-storage"));
+  var _ConfigService = _interopRequireDefault(_$$_REQUIRE(_dependencyMap[8], "../services/ConfigService"));
+  var _ApiService = _interopRequireDefault(_$$_REQUIRE(_dependencyMap[9], "../services/ApiService"));
+  var _jsxRuntime = _$$_REQUIRE(_dependencyMap[10], "react/jsx-runtime");
   var _this = this,
-    _jsxFileName = "C:\\Users\\prera\\BJPApp\\src\\screens\\FeedbackDetailsScreen.js"; // ✅ FIXED VERSION - FeedbackDetailsScreen.js
-  // Key fix: Correctly handle the API response structure where data is an object, not nested
+    _jsxFileName = "C:\\Users\\prera\\BJPApp\\src\\screens\\FeedbackDetailsScreen.js"; // ---------------------------------------------------------------------------
+  // Helpers for loading the attachment image
+  // ---------------------------------------------------------------------------
+  // "uploads\\feedback\\uf_attachment-123.png" / "http://x/y/uf_attachment-123.png?abc"
+  // -> "uf_attachment-123.png"
   function _interopRequireWildcard(e, t) { if ("function" == typeof WeakMap) var r = new WeakMap(), n = new WeakMap(); return (_interopRequireWildcard = function _interopRequireWildcard(e, t) { if (!t && e && e.__esModule) return e; var o, i, f = { __proto__: null, default: e }; if (null === e || "object" != typeof e && "function" != typeof e) return f; if (o = t ? n : r) { if (o.has(e)) return o.get(e); o.set(e, f); } for (var _t in e) "default" !== _t && {}.hasOwnProperty.call(e, _t) && ((i = (o = Object.defineProperty) && Object.getOwnPropertyDescriptor(e, _t)) && (i.get || i.set) ? o(f, _t, i) : f[_t] = e[_t]); return f; })(e, t); }
-  var FeedbackDetailsScreen = function FeedbackDetailsScreen(_ref) {
-    var route = _ref.route,
-      navigation = _ref.navigation;
+  var extractFileName = function extractFileName(value) {
+    if (!value) return '';
+    var v = String(value).trim().split('?')[0].split('#')[0];
+    v = v.replace(/\\/g, '/');
+    var parts = v.split('/');
+    var last = parts[parts.length - 1] || '';
+    try {
+      return decodeURIComponent(last);
+    } catch (e) {
+      return last;
+    }
+  };
+  var guessMimeFromName = function guessMimeFromName(name) {
+    var ext = (name.split('.').pop() || '').toLowerCase();
+    switch (ext) {
+      case 'png':
+        return 'image/png';
+      case 'gif':
+        return 'image/gif';
+      case 'webp':
+        return 'image/webp';
+      case 'jpg':
+      case 'jpeg':
+      default:
+        return 'image/jpeg';
+    }
+  };
+
+  // Fix localhost / LAN / double port / ngrok port / relative paths
+  var normalizeAttachmentUrl = /*#__PURE__*/function () {
+    var _ref = (0, _asyncToGenerator2.default)(function* (rawUrl) {
+      var baseUrl = yield _ConfigService.default.getBaseUrl();
+      var url = String(rawUrl).trim().replace(/\\/g, '/');
+      if (/^https?:\/\//i.test(url)) {
+        // :5000:5000 -> :5000
+        url = url.replace(/(https?:\/\/[^/:]+):(\d+):(\d+)/, '$1:$3');
+
+        // localhost / LAN / emulator host -> configured base URL
+        if (/^https?:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2|192\.168\.[\d.]+)(:\d+)?/i.test(url)) {
+          url = url.replace(/^https?:\/\/[^/]+/i, baseUrl);
+        }
+
+        // ngrok URLs never use a port
+        if (url.includes('ngrok-free.app') || url.includes('ngrok-free.dev')) {
+          url = url.replace(/(ngrok-free\.(?:app|dev)):\d+/, '$1');
+        }
+      } else {
+        // relative path such as "uploads/feedback/abc.png"
+        url = `${baseUrl}/${url.replace(/^\/+/, '')}`;
+      }
+      return url;
+    });
+    return function normalizeAttachmentUrl(_x) {
+      return _ref.apply(this, arguments);
+    };
+  }();
+  var blobToDataUri = function blobToDataUri(blob, fallbackMime) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onloadend = function () {
+        if (!reader.result) {
+          reject(new Error('Empty FileReader result'));
+          return;
+        }
+        var result = String(reader.result);
+        // Some RN versions return "data:application/octet-stream;base64,..." or "data:;base64,..."
+        // which Image can fail to render, so force a proper image mime type.
+        if (!/^data:image\//i.test(result)) {
+          result = result.replace(/^data:[^;,]*/, `data:${fallbackMime}`);
+        }
+        resolve(result);
+      };
+      reader.onerror = function (e) {
+        return reject(e);
+      };
+      reader.readAsDataURL(blob);
+    });
+  };
+  var FeedbackDetailsScreen = function FeedbackDetailsScreen(_ref2) {
+    var route = _ref2.route,
+      navigation = _ref2.navigation;
     var _route$params = route.params,
       feedbackId = _route$params.feedbackId,
       ownerMobile = _route$params.ownerMobile,
@@ -242926,7 +242984,7 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
       _fetchFeedbackDetails();
     }, []);
     var _fetchFeedbackDetails = /*#__PURE__*/function () {
-      var _ref2 = (0, _asyncToGenerator2.default)(function* () {
+      var _ref3 = (0, _asyncToGenerator2.default)(function* () {
         try {
           console.log('📥 === FETCHING FEEDBACK DETAILS ===');
           console.log('Feedback ID:', feedbackId);
@@ -242934,12 +242992,10 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
           console.log('User Email:', userEmail);
           var baseUrl = yield _ConfigService.default.getBaseUrl();
           var searchUrl = `${baseUrl}/api/userfeedback/search`;
-          var queryParams = `leader_regd_mobile_no=${ownerMobile}&user_email_id=${userEmail}&uf_case_no=${feedbackId}`;
+          var queryParams = `leader_regd_mobile_no=${encodeURIComponent(ownerMobile)}` + `&user_email_id=${encodeURIComponent(userEmail)}` + `&uf_case_no=${encodeURIComponent(feedbackId)}`;
           console.log('🔗 Full URL:', `${searchUrl}?${queryParams}`);
           var result = yield _ApiService.default.authGet(`${searchUrl}?${queryParams}`);
           console.log('📥 Full API Response:', JSON.stringify(result, null, 2));
-          console.log('📥 API Response Status:', result.success);
-          console.log('📥 API Response Status Code:', result.status);
           if (!result) {
             throw new Error('No response from server');
           }
@@ -242952,35 +243008,28 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
           // Check both result.data and result.data.data
           var feedbackItem = null;
           if (result.data) {
-            console.log('📋 result.data type:', typeof result.data);
-            console.log('📋 result.data keys:', Object.keys(result.data));
-            console.log('📋 result.data content:', JSON.stringify(result.data, null, 2));
-
-            // Check if data is nested
             if (result.data.data) {
-              console.log('📋 Found nested data');
               feedbackItem = result.data.data;
             } else {
-              console.log('📋 Using direct data');
               feedbackItem = result.data;
             }
+          }
+
+          // Some APIs return an array
+          if (Array.isArray(feedbackItem)) {
+            feedbackItem = feedbackItem[0];
           }
           if (!feedbackItem) {
             throw new Error('No feedback data in response');
           }
-          console.log('📋 Feedback item type:', typeof feedbackItem);
           console.log('📋 Feedback item keys:', Object.keys(feedbackItem));
-          console.log('📋 Feedback item:', JSON.stringify(feedbackItem, null, 2));
 
           // Validate the feedback item has required fields
           if (!feedbackItem.uf_case_no && !feedbackItem._id) {
             console.error('❌ Invalid data structure');
-            console.error('❌ Available fields:', Object.keys(feedbackItem));
             throw new Error(`Invalid feedback data. Fields: ${Object.keys(feedbackItem).join(', ')}`);
           }
-          console.log('✅ Processing feedback data');
-
-          // Map the data
+          var attachment = feedbackItem.uf_attachment_url || feedbackItem.uf_attachment || null;
           var mappedData = {
             caseNo: feedbackItem.uf_case_no || feedbackId,
             type: feedbackItem.uf_type || 'feedback',
@@ -243003,21 +243052,20 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
             }) : 'N/A',
             actionComments: feedbackItem.uf_action_taken_comments || 'No action taken yet',
             updatedBy: feedbackItem.updated_by || 'N/A',
-            attachmentUrl: feedbackItem.uf_attachment_url || null
+            attachmentUrl: attachment
           };
           console.log('✅ Mapped Data:', JSON.stringify(mappedData, null, 2));
           setFeedbackData(mappedData);
 
           // Load image if exists
-          if (feedbackItem.uf_attachment_url) {
-            console.log('📎 Loading attachment:', feedbackItem.uf_attachment_url);
-            loadAttachmentImage(feedbackItem.uf_attachment_url);
+          if (attachment) {
+            console.log('📎 Loading attachment:', attachment);
+            loadAttachmentImage(attachment);
           }
           console.log('✅ Feedback details loaded successfully');
         } catch (error) {
           console.error('❌ Error fetching feedback details:', error);
           console.error('❌ Error message:', error.message);
-          console.error('❌ Error stack:', error.stack);
           _reactNative.Alert.alert('Error', `Failed to load feedback details\n\nError: ${error.message}`, [{
             text: 'Go Back',
             onPress: function onPress() {
@@ -243035,79 +243083,92 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
         }
       });
       return function fetchFeedbackDetails() {
-        return _ref2.apply(this, arguments);
+        return _ref3.apply(this, arguments);
       };
     }();
     var loadAttachmentImage = /*#__PURE__*/function () {
-      var _ref3 = (0, _asyncToGenerator2.default)(function* (attachmentUrl) {
+      var _ref4 = (0, _asyncToGenerator2.default)(function* (attachmentUrl) {
         setImageLoading(true);
+        setImageUri(null);
         try {
-          var mediaUrl = attachmentUrl;
+          var baseUrl = yield _ConfigService.default.getBaseUrl();
 
-          // ✅ FIX DOUBLE PORT IN LOCALHOST URLs (ADD THIS)
-          if (mediaUrl.includes('localhost') || mediaUrl.includes('192.168.')) {
-            // Remove double port like :5000:5000 -> :5000
-            mediaUrl = mediaUrl.replace(/:(\d+):(\d+)/, ':$1');
-            console.log('🔄 Fixed localhost double port:', mediaUrl);
-          }
-
-          // Fix localhost URLs
-          if (mediaUrl.includes('localhost:5000') || mediaUrl.includes('localhost:')) {
-            var baseUrl = yield _ConfigService.default.getBaseUrl();
-            mediaUrl = mediaUrl.replace(/http:\/\/localhost:\d+/, baseUrl);
-            console.log('🔄 Fixed localhost URL:', mediaUrl);
-          }
-
-          // ✅ FIX NGROK URLs - Remove port number from ngrok URLs
-          if (mediaUrl.includes('ngrok-free.app') || mediaUrl.includes('ngrok-free.dev')) {
-            // Remove any port number from ngrok URL
-            mediaUrl = mediaUrl.replace(/ngrok-free\.app:\d+/, 'ngrok-free.app');
-            mediaUrl = mediaUrl.replace(/ngrok-free\.dev:\d+/, 'ngrok-free.dev');
-            console.log('🔄 Fixed ngrok URL (removed port):', mediaUrl);
-          }
-          console.log('📥 Loading attachment from:', mediaUrl);
+          // ---- Auth (same storage keys as ApiService) ----
+          var accessToken = (yield _asyncStorage.default.getItem('jwt_token')) || (yield _asyncStorage.default.getItem('userAccessToken')) || (yield _reactNativeEncryptedStorage.default.getItem('ACCESS_TOKEN')) || (yield _reactNativeEncryptedStorage.default.getItem('accessToken'));
           var appKey = yield _reactNativeEncryptedStorage.default.getItem('APP_KEY');
-          var accessToken = yield _reactNativeEncryptedStorage.default.getItem('accessToken');
-          var response = yield fetch(mediaUrl, {
-            method: 'GET',
-            headers: {
-              'x-app-key': appKey || '',
-              'Authorization': `Bearer ${accessToken || ''}`,
-              'ngrok-skip-browser-warning': 'true',
-              'Accept': 'image/*'
-            }
+          console.log('🔐 Auth check for image:', {
+            hasToken: !!accessToken,
+            hasAppKey: !!appKey
           });
-          console.log('📥 Image response status:', response.status);
-          if (!response.ok) {
-            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-          }
-          var blob = yield response.blob();
-
-          // ✅ Check if blob is valid
-          if (!blob || blob.size === 0) {
-            throw new Error('Empty or invalid image data');
-          }
-          var reader = new FileReader();
-          reader.onloadend = function () {
-            if (reader.result) {
-              setImageUri(reader.result);
-              setImageLoading(false);
-              console.log('✅ Attachment loaded successfully');
-            }
-          };
-          reader.onerror = function (error) {
-            console.error('❌ FileReader error:', error);
+          if (!appKey || !accessToken) {
+            console.error('❌ Missing authentication credentials for image');
             setImageLoading(false);
-          };
-          reader.readAsDataURL(blob);
+            return;
+          }
+
+          // ---- Build candidate URLs ----
+          var candidates = [];
+          var fileName = extractFileName(attachmentUrl);
+
+          // 1) Same endpoint Postman uses:
+          //    GET /api/userfeedback/attachment/?leader_regd_mobile_no=..&user_email_id=..&uf_attachment=<file>
+          var alreadyAttachmentEndpoint = String(attachmentUrl).includes('/api/userfeedback/attachment');
+          if (!alreadyAttachmentEndpoint && fileName && ownerMobile && userEmail) {
+            candidates.push(`${baseUrl}/api/userfeedback/attachment/` + `?leader_regd_mobile_no=${encodeURIComponent(ownerMobile)}` + `&user_email_id=${encodeURIComponent(userEmail)}` + `&uf_attachment=${encodeURIComponent(fileName)}`);
+          }
+
+          // 2) The URL exactly as the API returned it (normalized)
+          var normalized = yield normalizeAttachmentUrl(attachmentUrl);
+          if (!candidates.includes(normalized)) {
+            candidates.push(normalized);
+          }
+
+          // ---- Try each candidate until one returns an image ----
+          var loadedUri = null;
+          for (var mediaUrl of candidates) {
+            try {
+              console.log('📥 Loading attachment from:', mediaUrl);
+              var response = yield fetch(mediaUrl, {
+                method: 'GET',
+                headers: {
+                  'x-app-key': appKey,
+                  Authorization: `Bearer ${accessToken}`,
+                  'ngrok-skip-browser-warning': 'true',
+                  Accept: 'image/*'
+                }
+              });
+              console.log('📥 Image response status:', response.status);
+              if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+              }
+              var contentType = (response.headers.get('content-type') || '').toLowerCase();
+              if (contentType.includes('json') || contentType.includes('html')) {
+                throw new Error(`Not an image (content-type: ${contentType})`);
+              }
+              var blob = yield response.blob();
+              if (!blob || blob.size === 0) {
+                throw new Error('Empty or invalid image data');
+              }
+              var fallbackMime = contentType.startsWith('image/') ? contentType.split(';')[0] : guessMimeFromName(fileName);
+              loadedUri = yield blobToDataUri(blob, fallbackMime);
+              break;
+            } catch (candidateError) {
+              console.warn('⚠️ Candidate failed:', mediaUrl, candidateError.message);
+            }
+          }
+          if (loadedUri) {
+            setImageUri(loadedUri);
+            console.log('✅ Attachment loaded successfully');
+          }
         } catch (error) {
           console.error('❌ Error loading attachment:', error);
           console.error('❌ Error message:', error.message);
+        } finally {
           setImageLoading(false);
         }
       });
-      return function loadAttachmentImage(_x) {
-        return _ref3.apply(this, arguments);
+      return function loadAttachmentImage(_x2) {
+        return _ref4.apply(this, arguments);
       };
     }();
     var getStatusLabel = function getStatusLabel(status) {
@@ -243328,10 +243389,19 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
                 uri: imageUri
               },
               style: styles.attachmentImage,
-              resizeMode: "contain"
+              resizeMode: "contain",
+              onError: function onError(e) {
+                var _e$nativeEvent;
+                console.error('❌ Image rendering error:', (_e$nativeEvent = e.nativeEvent) == null ? void 0 : _e$nativeEvent.error);
+                setImageUri(null);
+              }
             })
-          }) : /*#__PURE__*/(0, _jsxRuntime.jsxs)(_reactNative.View, {
+          }) : /*#__PURE__*/(0, _jsxRuntime.jsxs)(_reactNative.TouchableOpacity, {
             style: styles.imageErrorContainer,
+            activeOpacity: 0.7,
+            onPress: function onPress() {
+              return loadAttachmentImage(feedbackData.attachmentUrl);
+            },
             children: [/*#__PURE__*/(0, _jsxRuntime.jsx)(_MaterialIcons.default, {
               name: "broken-image",
               size: 50,
@@ -243339,6 +243409,9 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
             }), /*#__PURE__*/(0, _jsxRuntime.jsx)(_reactNative.Text, {
               style: styles.imageErrorText,
               children: "Failed to load image"
+            }), /*#__PURE__*/(0, _jsxRuntime.jsx)(_reactNative.Text, {
+              style: styles.imageRetryText,
+              children: "Tap to retry"
             })]
           })]
         }), /*#__PURE__*/(0, _jsxRuntime.jsxs)(_reactNative.View, {
@@ -243660,6 +243733,12 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
       fontSize: 14,
       color: '#7f8c8d'
     },
+    imageRetryText: {
+      marginTop: 4,
+      fontSize: 12,
+      color: '#e16e2b',
+      fontWeight: '600'
+    },
     timestampRow: {
       flexDirection: 'row',
       alignItems: 'flex-start',
@@ -243694,7 +243773,7 @@ __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, e
     }
   });
   var _default = exports.default = FeedbackDetailsScreen;
-},1406,[1,2,44,9,12,1048,946,1012,1013,177],"src\\screens\\FeedbackDetailsScreen.js");
+},1406,[1,44,2,9,12,1048,946,948,1012,1013,177],"src\\screens\\FeedbackDetailsScreen.js");
 __d(function (global, _$$_REQUIRE, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, _dependencyMap) {
   var _interopRequireDefault = _$$_REQUIRE(_dependencyMap[0], "@babel/runtime/helpers/interopRequireDefault");
   Object.defineProperty(exports, "__esModule", {
